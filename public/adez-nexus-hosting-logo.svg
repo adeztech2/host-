@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
-  <title id="title">ADEZ NEXUS HOST</title>
-  <path d="M32 11.5 12.5 47h39L32 11.5Z" fill="none" stroke="#7C3AED" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="32" cy="12" r="7.25" fill="#A78BFA"/>
-  <circle cx="12.5" cy="47" r="7.25" fill="#7C3AED"/>
-  <circle cx="51.5" cy="47" r="7.25" fill="#7C3AED"/>
-  <path d="m32 25.5 6.5 6.5-6.5 6.5-6.5-6.5 6.5-6.5Z" fill="#D6BD83" stroke="#7C3AED" stroke-width="1.25" stroke-linejoin="round"/>
+  <title id="title">ADEZ NEXUS HOST cloud hosting</title>
+  <path d="M14.7 34.2a10.7 10.7 0 0 1-.2-21.4 14.4 14.4 0 0 1 27.8-2.8 11.1 11.1 0 0 1 2.1 22.1H14.7Z" fill="#7C3AED"/>
+  <rect x="13.5" y="27.5" width="37" height="29" rx="6" fill="#4C1D95" stroke="#A78BFA" stroke-width="2.5"/>
+  <path d="M26 35.5h16M26 42.5h16M26 49.5h16" fill="none" stroke="#EDE9FE" stroke-width="2.5" stroke-linecap="round"/>
+  <circle cx="20.5" cy="35.5" r="2" fill="#D6BD83"/>
+  <circle cx="20.5" cy="42.5" r="2" fill="#D6BD83"/>
+  <circle cx="20.5" cy="49.5" r="2" fill="#D6BD83"/>
 </svg>
