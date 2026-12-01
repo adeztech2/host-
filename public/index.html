@@ -190,8 +190,8 @@
 // Same origin when served by the ADEZ NEXUS HOSTING server (recommended). Set window.MH_API only if the page is hosted elsewhere.
 const API_BASE = typeof window.MH_API === 'string' ? window.MH_API : '';
 let token = localStorage.getItem('mh_token'), atoken = sessionStorage.getItem('mh_admin');
-let me = null, health = null, pollT = null, logCtl = null, humanTok = '', cfToken = '';
-let cfg = { price: 70, trialDays: 14, storageGB: 10, human: 'math', github: false, baseDomain: null };
+let me = null, health = null, pollT = null, logCtl = null;
+let cfg = { price: 70, trialDays: 14, storageGB: 10, github: false, baseDomain: null };
 const ADEZ_PHONE = '+254111783552', ADEZ_PHONE_HREF = 'tel:+254111783552', ADEZ_CHANNEL = 'https://whatsapp.com/channel/0029Vb8N0xYLikgHxdGh790m', ADEZ_GROUP = 'https://chat.whatsapp.com/CQKxbaUHijZ2JcPVpuGbqL?s=cl&p=a&iam=2';
 let pendingEmail = localStorage.getItem('mh_pending') || '';
 
@@ -338,45 +338,21 @@ function landing() {
   <section class="nexus-section pt-0"><div class="nexus-card nexus-cta"><div><div class="nexus-kicker">Your next deployment</div><h2 class="text-2xl font-bold mt-2">Give your product a cleaner runway.</h2><p>Create the account, connect GitHub, and get your first project online in minutes.</p></div><a href="#/signup" class="${btn} !px-6 !py-3">Create free account <i class="fas fa-arrow-right"></i></a></div></section>`);
 }
 
-/* ===================== human check + auth ===================== */
-function loadTurnstile() {
-  return new Promise((ok, no) => {
-    const t0 = Date.now();
-    if (!document.querySelector('script[data-turnstile]')) { const s = document.createElement('script'); s.dataset.turnstile = '1'; s.async = true; s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.onerror = () => no(new Error('Could not load the human check')); document.head.appendChild(s); }
-    const iv = setInterval(() => { if (window.turnstile) { clearInterval(iv); ok(); } else if (Date.now() - t0 > 8000) { clearInterval(iv); no(new Error('Could not load the human check')); } }, 60);
-  });
-}
-async function setupHuman() {
-  const box = $('#human'); if (!box) return;
-  humanTok = ''; cfToken = '';
-  if (cfg.human === 'turnstile' && cfg.turnstileSiteKey) {
-    box.innerHTML = '<div id="cft"></div>';
-    try { await loadTurnstile(); window.turnstile.render('#cft', { sitekey: cfg.turnstileSiteKey, theme: document.documentElement.classList.contains('dark') ? 'dark' : 'light', callback: t => { cfToken = t; }, 'expired-callback': () => { cfToken = ''; } }); }
-    catch (e) { box.innerHTML = `<p class="text-xs text-red-500">${esc(e.message)}. Refresh the page.</p>`; }
-    return;
-  }
-  try {
-    const h = await api('/human', {}, null); humanTok = h.token;
-    box.innerHTML = `<label class="${lbl}">Verify you're human: what is <b>${esc(h.question)}</b> ?</label><div class="flex gap-2"><input class="${inp}" id="ha" inputmode="numeric" autocomplete="off" placeholder="Your answer" required><button type="button" class="${btn2}" id="hr" title="New question">↻</button></div>`;
-    $('#hr').onclick = setupHuman;
-  } catch (e) { box.innerHTML = `<p class="text-xs text-red-500">${esc(e.message)}</p>`; }
-}
+/* ===================== authentication ===================== */
 function authView(mode) {
   const su = mode === 'signup', q = parseHash().q;
   publicShell(`<div class="max-w-md mx-auto px-4 py-16"><div class="nexus-card p-7 sm:p-9"><div class="text-center mb-8"><div class="flex justify-center mb-4">${logo}</div><div class="nexus-kicker">ADEZ TECH / SECURE ACCESS</div><h1 class="text-2xl sm:text-3xl font-bold mt-3 nexus-heading">${su ? 'Create your launch account' : 'Welcome back to your console'}</h1><p class="text-sm text-zinc-500 mt-3">${su ? `${esc(cfg.trialDays)} days free. No card needed.` : 'Your projects, deployments, and runtime controls are waiting.'}</p></div>
     ${q.get('verified') ? '<p class="mb-4 text-sm text-emerald-200 rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 text-center">Email verified. You can log in now.</p>' : ''}
     ${cfg.github ? `<a href="${API_BASE}/api/auth/github" class="${btn} w-full !py-3 mb-4"><i class="fab fa-github"></i> Continue with GitHub</a><div class="flex items-center gap-3 text-xs text-zinc-500 mb-4"><div class="h-px flex-1 bg-zinc-800"></div>or use email<div class="h-px flex-1 bg-zinc-800"></div></div>` : ''}
     <form id="f" class="space-y-4"><div><label class="${lbl}">Email address</label><input class="${inp}" type="email" id="em" required autocomplete="email" placeholder="you@company.com"></div>
-    <div><label class="${lbl}">Password</label><input class="${inp}" type="password" id="pw" required autocomplete="${su ? 'new-password' : 'current-password'}" placeholder="${su ? 'At least 8 characters' : 'Enter your password'}"></div><div id="human"><p class="text-xs text-zinc-500">Loading human check…</p></div><button class="${btn} w-full !py-3" id="sb">${su ? 'Create account' : 'Log in to console'} <i class="fas fa-arrow-right"></i></button></form>
+    <div><label class="${lbl}">Password</label><input class="${inp}" type="password" id="pw" required autocomplete="${su ? 'new-password' : 'current-password'}" placeholder="${su ? 'At least 8 characters' : 'Enter your password'}"></div><button class="${btn} w-full !py-3" id="sb">${su ? 'Create account' : 'Log in to console'} <i class="fas fa-arrow-right"></i></button></form>
     <p class="text-center text-sm text-zinc-500 mt-6">${su ? 'Already have an account? <a class="text-emerald-300 hover:underline" href="#/login">Log in</a>' : 'New here? <a class="text-emerald-300 hover:underline" href="#/signup">Start free</a>'}</p></div></div>`);
   if (q.get('error')) toast(q.get('error'), true);
-  setupHuman();
   $('#f').onsubmit = async e => {
-    e.preventDefault(); const email = $('#em').value.trim(), password = $('#pw').value, tsMode = cfg.human === 'turnstile' && cfg.turnstileSiteKey;
-    if (tsMode && !cfToken) return toast('Please complete the human check first', true); if (!tsMode && !humanTok) return toast('The human check did not load. Press ↻ and try again.', true);
+    e.preventDefault(); const email = $('#em').value.trim(), password = $('#pw').value;
     const b = $('#sb'); b.disabled = true;
-    try { const r = await api(su ? '/auth/signup' : '/auth/login', { method: 'POST', body: { email, password, humanToken: humanTok, humanAnswer: $('#ha') ? $('#ha').value : '', cfToken } }, null); if (su && !r.token) { pendingEmail = email; localStorage.setItem('mh_pending', email); location.hash = '#/verify'; return; } token = r.token; localStorage.setItem('mh_token', token); me = r.user; location.hash = '#/dashboard'; }
-    catch (err) { if (err.data && err.data.needVerify) { pendingEmail = email; localStorage.setItem('mh_pending', email); location.hash = '#/verify'; return; } toast(err.message, true); b.disabled = false; setupHuman(); }
+    try { const r = await api(su ? '/auth/signup' : '/auth/login', { method: 'POST', body: { email, password } }, null); if (su && !r.token) { pendingEmail = email; localStorage.setItem('mh_pending', email); location.hash = '#/verify'; return; } token = r.token; localStorage.setItem('mh_token', token); me = r.user; location.hash = '#/dashboard'; }
+    catch (err) { if (err.data && err.data.needVerify) { pendingEmail = email; localStorage.setItem('mh_pending', email); location.hash = '#/verify'; return; } toast(err.message, true); b.disabled = false; }
   };
 }
 

@@ -10,6 +10,7 @@
 
 - [x] **Redesign the full existing website in a Render-inspired visual language while preserving capabilities.** Restyle public marketing and authentication pages, customer dashboard, project/service details and controls, deployments, logs, environment/settings, billing, admin pages/workflows, shared navigation, and feedback states. Keep ADEZ NEXUS HOSTING branding and the existing charcoal/champagne accent; use a compact dark workspace sidebar, clean light-by-default content area, low-elevation panels, crisp separators, consistent forms/status states, and responsive mobile navigation. Preserve all existing routes, API calls, interactions, capabilities, and dark-theme preference; do not copy Render's logo or brand assets.
 - [x] **Copy current project logs from the log view.** Provide an accessible copy control; copy the currently displayed log text with Clipboard API and a browser fallback, and give clear success/error feedback without interrupting live streaming.
+- [x] **Remove the human-confirmation challenge from sign-up and login.** Do not show or require the math or Turnstile challenge in the browser or auth endpoints. Keep the existing per-IP auth rate limit, password validation, and email-verification flow.
 
 ## Deployment caveat
 

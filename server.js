@@ -20,8 +20,6 @@ const ADMIN_ENV = (process.env.ADMIN_PASSWORD || '').trim();
 const ADMIN_PASSWORD = ADMIN_ENV || crypto.randomBytes(9).toString('base64url'); // temporary one is printed in the logs if you forget to set it
 const PSK = process.env.PAYSTACK_SECRET_KEY;
 const GH_ID = (process.env.GITHUB_CLIENT_ID || '').trim(), GH_SECRET = (process.env.GITHUB_CLIENT_SECRET || '').trim();
-const TURNSTILE_SECRET = (process.env.TURNSTILE_SECRET || '').trim(), TURNSTILE_SITE_KEY = (process.env.TURNSTILE_SITE_KEY || '').trim();
-const TURNSTILE_ON = !!(TURNSTILE_SECRET && TURNSTILE_SITE_KEY);
 const MAX_PROJECTS = Number(process.env.MAX_PROJECTS || 10);
 const RESERVED = ['www', 'app', 'api', 'admin', 'mail', 'static', 's', 'dashboard', 'login', 'status'];
 const RESERVED_ENV = ['PORT', 'PATH', 'HOME'];
@@ -101,24 +99,6 @@ async function sendEmail(to, subject, html) {
   throw new Error('Email is not configured');
 }
 const sendCode = (email, code) => sendEmail(email, `Your ADEZ NEXUS HOSTING code: ${code}`, `<div style="font-family:sans-serif"><h2>Welcome to ADEZ NEXUS HOSTING</h2><p>Your verification code:</p><p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p><p>It expires in 15 minutes.</p></div>`);
-
-/* ---------- "verify you are human" ---------- */
-const usedHuman = new Map();
-setInterval(() => { for (const [k, exp] of usedHuman) if (now() > exp) usedHuman.delete(k); }, 300000).unref();
-async function verifyHuman(req) {
-  try {
-    if (TURNSTILE_ON) {
-      const token = String(req.body.cfToken || ''); if (!token) return false;
-      const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: token, remoteip: req.ip || '' }) });
-      return !!(await r.json()).success;
-    }
-    const [n, exp, sig] = String(req.body.humanToken || '').split('.'), answer = String(req.body.humanAnswer || '').trim();
-    if (!n || !exp || !sig || !answer || now() > Number(exp) || usedHuman.has(n)) return false;
-    usedHuman.set(n, Number(exp)); // single use, burned on every attempt
-    return safeEq(sig, hmac(`human.${n}.${exp}.${answer}`));
-  } catch (e) { console.error('human check', e.message); return false; }
-}
-const HUMAN_FAIL = { error: 'Human check failed. Please try again.' };
 
 /* ---------- GitHub helpers ---------- */
 const tokenOf = u => u && u.ghToken ? E.decrypt(u.ghToken) : null;
@@ -206,13 +186,7 @@ app.use(express.json({ limit: '200kb' }));
 
 /* ---------- public config ---------- */
 app.get('/api/health', (req, res) => res.json({ ok: true, mail: mailMode, requireVerify: requireVerify(), baseUrlSet: !!process.env.BASE_URL, githubCallback: `${baseOf(req)}/api/github/callback`, adminConfigured: !!ADMIN_ENV || !!db.settings.adminHash, githubConfigured: !!(GH_ID && GH_SECRET), storage: E.storeMode(), persistentDb: !!process.env.MONGODB_URI, baseDomain: BASE_DOMAIN || null }));
-app.get('/api/config', (req, res) => res.json({ price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), currency: 'KES', human: TURNSTILE_ON ? 'turnstile' : 'math', turnstileSiteKey: TURNSTILE_ON ? TURNSTILE_SITE_KEY : '', github: !!(GH_ID && GH_SECRET), baseDomain: BASE_DOMAIN || null }));
-app.get('/api/human', limiter(60, 15 * 60000), (req, res) => {
-  if (TURNSTILE_ON) return res.json({ type: 'turnstile' });
-  const a = crypto.randomInt(2, 10), b = crypto.randomInt(2, 10), n = uid(), exp = now() + 5 * 60000;
-  res.json({ type: 'math', question: `${a} + ${b}`, token: `${n}.${exp}.${hmac(`human.${n}.${exp}.${a + b}`)}` });
-});
-
+app.get('/api/config', (req, res) => res.json({ price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), currency: 'KES', github: !!(GH_ID && GH_SECRET), baseDomain: BASE_DOMAIN || null }));
 /* ---------- auth ---------- */
 function auth(req, res, next) {
   try {
@@ -231,7 +205,6 @@ const tokenFor = u => jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expires
 const activate = u => { if (!u.verified) { u.verified = true; u.trialEndsAt = now() + E.getTrialDays() * DAY; } u.code = null; };
 
 app.post('/api/auth/signup', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json(HUMAN_FAIL);
   const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || '');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Invalid email');
   if (password.length < 8) throw bad('Password must be at least 8 characters');
@@ -261,7 +234,6 @@ app.post('/api/auth/verify', authLimit, (req, res) => {
   activate(u); save(); res.json({ ok: true });
 });
 app.post('/api/auth/login', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json(HUMAN_FAIL);
   const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
   if (!u || !u.passHash || !(await bcrypt.compare(String(req.body.password || ''), u.passHash))) throw new HttpError(401, u && !u.passHash ? 'This account uses GitHub. Press "Continue with GitHub".' : 'Incorrect email or password');
   if (!u.verified && !requireVerify()) { activate(u); save(); }
@@ -640,7 +612,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 (async () => {
   try { await init(); } catch (e) { console.error('Could not connect to the database:', e.message); process.exit(1); }
   console.log('Database: ' + (process.env.MONGODB_URI ? 'MongoDB' : 'local JSON file (NOT persistent on Render free - set MONGODB_URI)'));
-  console.log('Mail: ' + mailMode + ' | email verification: ' + (requireVerify() ? 'REQUIRED' : 'off') + ' | human check: ' + (TURNSTILE_ON ? 'Turnstile' : 'math') + ' | GitHub OAuth: ' + (GH_ID && GH_SECRET ? 'configured' : 'NOT configured') + ' | static storage: ' + E.storeMode());
+  console.log('Mail: ' + mailMode + ' | email verification: ' + (requireVerify() ? 'REQUIRED' : 'off') + ' | GitHub OAuth: ' + (GH_ID && GH_SECRET ? 'configured' : 'NOT configured') + ' | static storage: ' + E.storeMode());
   if (ADMIN_ENV) console.log('Admin password: set via ADMIN_PASSWORD'); else console.warn('ADMIN PASSWORD (temporary, changes on every restart): ' + ADMIN_PASSWORD + '  <- set ADMIN_PASSWORD to choose your own');
   const server = app.listen(PORT, () => { console.log('ADEZ NEXUS HOSTING v2 listening on ' + PORT); E.boot(); });
   setInterval(E.enforce, 60000).unref();

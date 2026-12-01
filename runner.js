@@ -21,9 +21,6 @@ if (!JWT_SECRET) { console.error('Set JWT_SECRET'); process.exit(1); }
 const ADMIN_ENV = (process.env.ADMIN_PASSWORD || '').trim();
 const ADMIN_PASSWORD = ADMIN_ENV || crypto.randomBytes(9).toString('base64url');
 const REQUIRE_EMAIL_VERIFY = process.env.REQUIRE_EMAIL_VERIFY === '1';
-const TURNSTILE_SECRET = (process.env.TURNSTILE_SECRET || '').trim();
-const TURNSTILE_SITE_KEY = (process.env.TURNSTILE_SITE_KEY || '').trim();
-const TURNSTILE_ON =!!(TURNSTILE_SECRET && TURNSTILE_SITE_KEY);
 const PSK = process.env.PAYSTACK_SECRET_KEY;
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const BASE_DOMAIN = (process.env.BASE_DOMAIN || '').toLowerCase();
@@ -122,8 +119,6 @@ function adminAuth(req, res, next) {
   } catch { res.status(401).json({ error: 'Admin only' }); }
 }
 const authLimit = limiter(20, 15 * 60000);
-const usedHuman = new Map();
-const humanSig = text => crypto.createHmac('sha256', JWT_SECRET).update(text).digest('base64url');
 
 async function creditPayment(reference) {
   if (db.payments.find(p => p.reference === reference)) return true;
@@ -245,30 +240,9 @@ app.use((req, res, next) => {
 app.use('/p/:slug', (req, res, next) => serveSite(req.params.slug, req, res, next));
 app.use(express.json({ limit: '100kb' }));
 app.get('/api/health', (req, res) => res.json({ ok: true, github:!!GITHUB_CLIENT_ID, mail: mailMode }));
-app.get('/api/config', (req, res) => res.json({ price: getPrice(), trialDays: getTrialDays(), human: TURNSTILE_ON? 'turnstile' : 'math', turnstileSiteKey: TURNSTILE_ON? TURNSTILE_SITE_KEY : '' }));
-
-app.get('/api/human', limiter(60, 15 * 60000), (req, res) => {
-  if (TURNSTILE_ON) return res.json({ type: 'turnstile' });
-  const a = crypto.randomInt(2, 10), b = crypto.randomInt(2, 10), n = uid(), exp = now() + 5 * 60000;
-  res.json({ type: 'math', question: `${a} + ${b}`, token: `${n}.${exp}.${humanSig(`${n}.${exp}.${a + b}`)}` });
-});
-async function verifyHuman(req) {
-  try {
-    if (TURNSTILE_ON) {
-      const t = String(req.body.cfToken || ''); if (!t) return false;
-      const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: t }) });
-      const j = await r.json(); return!!j.success;
-    }
-    const [n, exp, sig] = String(req.body.humanToken || '').split('.');
-    const ans = String(req.body.humanAnswer || '').trim();
-    if (!n ||!exp ||!sig ||!ans || now() > Number(exp) || usedHuman.has(n)) return false;
-    usedHuman.set(n, Number(exp));
-    return safeEq(sig, humanSig(`${n}.${exp}.${ans}`));
-  } catch { return false; }
-}
+app.get('/api/config', (req, res) => res.json({ price: getPrice(), trialDays: getTrialDays() }));
 
 app.post('/api/auth/signup', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json({ error: 'Human check failed' });
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Invalid email' });
@@ -282,7 +256,6 @@ app.post('/api/auth/signup', authLimit, async (req, res) => {
   res.json({ ok: true, verified: true, token: jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' }), user: publicUser(u) });
 });
 app.post('/api/auth/login', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json({ error: 'Human check failed' });
   const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
   if (!u ||!(await bcrypt.compare(String(req.body.password || ''), u.passHash))) return res.status(401).json({ error: 'Incorrect email or password' });
   if (u.blocked) return res.status(403).json({ error: 'Blocked' });
