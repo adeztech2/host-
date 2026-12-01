@@ -56,6 +56,18 @@ Use a process manager or container platform that keeps the Node.js process runni
 
 The worker configuration in `worker/wrangler.toml` is prepared for Cloudflare Workers and R2. Update the domain, bucket, and account-specific settings before deploying it to your own Cloudflare account.
 
+## Automatic deployment
+
+GitHub Actions runs on pushes to `main` and `feat/render-inspired-dashboard`, validates the Node.js code, builds the application container, and runs `npm run deploy -- all`. It deploys each configured target and prints a `SKIP` notice for targets whose secrets have not been added. You can also start the workflow manually from the repository's **Actions** tab.
+
+Add deployment values under **GitHub → Settings → Secrets and variables → Actions → New repository secret**:
+
+- Render: `RENDER_DEPLOY_HOOK_URL` — the deploy hook URL for the Render service running this Node.js app. If using this hook, disable Render's separate automatic deploy trigger to avoid duplicate deploys.
+- Cloudflare Worker: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Grant the token the account-level Workers Scripts and Workers Routes permissions needed for deployment. Before enabling this target, verify the domain and R2 bucket in `worker/wrangler.toml`; its current route is `*.mtaanihost.dev/*`.
+- VPS over SSH: `VPS_HOST`, `VPS_USER`, `VPS_SSH_PRIVATE_KEY`, `VPS_SSH_KNOWN_HOSTS`, and `VPS_DEPLOY_PATH`; optionally set `VPS_SSH_PORT` (defaults to `22`). The VPS must have Docker and the Docker Compose plugin installed. Create the deployment directory and its production `.env` file before the first push. The workflow deliberately excludes `.env` and `.env.*` from uploads and runs `docker compose up -d --build app` remotely. Keep database and other durable data on persistent or managed services.
+
+The deploy script can also be run locally with the required environment variables: `npm run deploy -- all`, or target one host with `npm run deploy -- render`, `npm run deploy -- worker`, or `npm run deploy -- vps`. A Render deploy hook confirms request acceptance; check the provider dashboard for completion of the actual rollout.
+
 ## License
 
 No license is currently declared for this project. Add a `LICENSE` file before distributing the code publicly if you want to grant reuse rights.

@@ -1,0 +1,13 @@
+services:
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    ports:
+      - "${HOST_PORT:-3000}:3000"
