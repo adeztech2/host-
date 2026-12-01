@@ -10,7 +10,7 @@ const multer = require('multer');
 const AdmZip = require('adm-zip');
 const nodemailer = require('nodemailer');
 const { execFile } = require('child_process');
-const { db, save, DATA } = require('./db');
+const { db, save, DATA, claimOwner, init } = require('./db');
 const runner = require('./runner');
 const cf = require('./cf');
 
@@ -21,9 +21,6 @@ if (!JWT_SECRET) { console.error('Set JWT_SECRET'); process.exit(1); }
 const ADMIN_ENV = (process.env.ADMIN_PASSWORD || '').trim();
 const ADMIN_PASSWORD = ADMIN_ENV || crypto.randomBytes(9).toString('base64url');
 const REQUIRE_EMAIL_VERIFY = process.env.REQUIRE_EMAIL_VERIFY === '1';
-const TURNSTILE_SECRET = (process.env.TURNSTILE_SECRET || '').trim();
-const TURNSTILE_SITE_KEY = (process.env.TURNSTILE_SITE_KEY || '').trim();
-const TURNSTILE_ON =!!(TURNSTILE_SECRET && TURNSTILE_SITE_KEY);
 const PSK = process.env.PAYSTACK_SECRET_KEY;
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const BASE_DOMAIN = (process.env.BASE_DOMAIN || '').toLowerCase();
@@ -68,7 +65,7 @@ const expiry = u => Math.max(u.trialEndsAt || 0, u.paidUntil || 0);
 const isActive = u =>!u.blocked && u.verified && now() < expiry(u);
 const daysLeft = u => Math.max(0, Math.ceil((expiry(u) - now()) / DAY));
 const userStatus = u => u.blocked? 'blocked' :!u.verified? 'unverified' : (u.paidUntil && now() < u.paidUntil)? 'paid' : now() < (u.trialEndsAt || 0)? 'trial' : 'expired';
-const publicUser = u => ({ id: u.id, email: u.email, displayName: u.displayName || u.email.split('@')[0], status: userStatus(u), active: isActive(u), daysLeft: daysLeft(u), trialEndsAt: u.trialEndsAt, paidUntil: u.paidUntil || 0, price: getPrice() });
+const publicUser = u => ({ id: u.id, email: u.email, role: db.settings.ownerId === u.id ? 'owner' : (u.role || 'user'), appearance: u.appearance || null, displayName: u.displayName || u.email.split('@')[0], status: userStatus(u), active: isActive(u), daysLeft: daysLeft(u), trialEndsAt: u.trialEndsAt, paidUntil: u.paidUntil || 0, price: getPrice() });
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 const hits = new Map();
@@ -110,20 +107,20 @@ function auth(req, res, next) {
     const d = jwt.verify(t, JWT_SECRET);
     if (d.role!== 'user') throw new Error();
     const u = db.users.find(x => x.id === d.id);
-    if (!u) throw new Error();
+    if (!u || u.blocked) throw new Error();
     req.user = u; next();
   } catch { res.status(401).json({ error: 'Please log in again' }); }
 }
 function adminAuth(req, res, next) {
   try {
     const d = jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), JWT_SECRET);
-    if (d.role!== 'admin') throw new Error();
-    next();
+    if (d.role === 'owner' && d.id === db.settings.ownerId && db.users.some(u => u.id === d.id)) { req.adminRole='owner'; return next(); }
+    if (d.role === 'staffadmin' && db.users.some(u => u.id === d.id && u.role === 'admin' && !u.blocked && u.verified !== false)) { req.adminRole='admin'; return next(); }
+    if (d.role === 'admin') { req.adminRole='admin'; return next(); }
+    throw new Error();
   } catch { res.status(401).json({ error: 'Admin only' }); }
 }
 const authLimit = limiter(20, 15 * 60000);
-const usedHuman = new Map();
-const humanSig = text => crypto.createHmac('sha256', JWT_SECRET).update(text).digest('base64url');
 
 async function creditPayment(reference) {
   if (db.payments.find(p => p.reference === reference)) return true;
@@ -178,9 +175,9 @@ app.get('/auth/github/callback', async (req, res) => {
     const email = (primary?.email || ghUser.email || '').toLowerCase().trim();
     if (!email) return res.status(400).send('Could not get email from GitHub');
     let u = db.users.find(x => x.email === email);
-    if (!u) { u = { id: uid(), email, verified: true, displayName: ghUser.name || ghUser.login, trialEndsAt: now() + getTrialDays() * DAY, paidUntil: 0, blocked: false, createdAt: now(), passHash: await bcrypt.hash(crypto.randomBytes(12).toString('hex'), 10) }; db.users.push(u); }
+    if (!u) { u = { id: uid(), email, verified: true, displayName: ghUser.name || ghUser.login, trialEndsAt: now() + getTrialDays() * DAY, paidUntil: 0, blocked: false, createdAt: now(), passHash: await bcrypt.hash(crypto.randomBytes(12).toString('hex'), 10), ownerCandidate: !!db.settings.ownerBootstrapAllowed && db.users.length === 0 }; db.users.push(u); }
     else { u.verified = true; }
-    u.githubToken = accessToken; u.githubLogin = ghUser.login; save();
+    u.githubToken = accessToken; u.githubLogin = ghUser.login; if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save();
     const jwtToken = jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' });
     res.redirect(`/#/auth?token=${jwtToken}`);
   } catch (e) { res.status(500).send('GitHub error: ' + e.message); }
@@ -245,30 +242,9 @@ app.use((req, res, next) => {
 app.use('/p/:slug', (req, res, next) => serveSite(req.params.slug, req, res, next));
 app.use(express.json({ limit: '100kb' }));
 app.get('/api/health', (req, res) => res.json({ ok: true, github:!!GITHUB_CLIENT_ID, mail: mailMode }));
-app.get('/api/config', (req, res) => res.json({ price: getPrice(), trialDays: getTrialDays(), human: TURNSTILE_ON? 'turnstile' : 'math', turnstileSiteKey: TURNSTILE_ON? TURNSTILE_SITE_KEY : '' }));
-
-app.get('/api/human', limiter(60, 15 * 60000), (req, res) => {
-  if (TURNSTILE_ON) return res.json({ type: 'turnstile' });
-  const a = crypto.randomInt(2, 10), b = crypto.randomInt(2, 10), n = uid(), exp = now() + 5 * 60000;
-  res.json({ type: 'math', question: `${a} + ${b}`, token: `${n}.${exp}.${humanSig(`${n}.${exp}.${a + b}`)}` });
-});
-async function verifyHuman(req) {
-  try {
-    if (TURNSTILE_ON) {
-      const t = String(req.body.cfToken || ''); if (!t) return false;
-      const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: t }) });
-      const j = await r.json(); return!!j.success;
-    }
-    const [n, exp, sig] = String(req.body.humanToken || '').split('.');
-    const ans = String(req.body.humanAnswer || '').trim();
-    if (!n ||!exp ||!sig ||!ans || now() > Number(exp) || usedHuman.has(n)) return false;
-    usedHuman.set(n, Number(exp));
-    return safeEq(sig, humanSig(`${n}.${exp}.${ans}`));
-  } catch { return false; }
-}
+app.get('/api/config', (req, res) => res.json({ price: getPrice(), trialDays: getTrialDays() }));
 
 app.post('/api/auth/signup', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json({ error: 'Human check failed' });
   const email = String(req.body.email || '').trim().toLowerCase();
   const password = String(req.body.password || '');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'Invalid email' });
@@ -276,13 +252,12 @@ app.post('/api/auth/signup', authLimit, async (req, res) => {
   let u = db.users.find(x => x.email === email);
   if (u && u.verified) return res.status(409).json({ error: 'Already exists' });
   const passHash = await bcrypt.hash(password, 10);
-  if (!u) { u = { id: uid(), email, verified: false, trialEndsAt: 0, paidUntil: 0, blocked: false, createdAt: now() }; db.users.push(u); }
+  if (!u) { u = { id: uid(), email, verified: false, trialEndsAt: 0, paidUntil: 0, blocked: false, createdAt: now(), ownerCandidate: !!db.settings.ownerBootstrapAllowed && db.users.length === 0 }; db.users.push(u); }
   Object.assign(u, { passHash, code: null });
-  u.verified = true; u.trialEndsAt = now() + getTrialDays() * DAY; save();
+  u.verified = true; u.trialEndsAt = now() + getTrialDays() * DAY; if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save();
   res.json({ ok: true, verified: true, token: jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' }), user: publicUser(u) });
 });
 app.post('/api/auth/login', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json({ error: 'Human check failed' });
   const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
   if (!u ||!(await bcrypt.compare(String(req.body.password || ''), u.passHash))) return res.status(401).json({ error: 'Incorrect email or password' });
   if (u.blocked) return res.status(403).json({ error: 'Blocked' });
@@ -290,6 +265,9 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
   res.json({ token: jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' }), user: publicUser(u) });
 });
 app.get('/api/me', auth, (req, res) => res.json(publicUser(req.user)));
+app.put('/api/preferences/appearance', auth, (req, res) => { const b=req.body||{}, themes=['midnight-dark','render-inspired','oled-black','ocean-blue','purple-neon','emerald-green','light-professional','cyberpunk']; if(!themes.includes(b.theme)||!['dark','light'].includes(b.mode)||!/^#[0-9a-fA-F]{6}$/.test(String(b.accent||''))||!['compact','comfortable'].includes(b.density)||!['dark','light','transparent'].includes(b.sidebar))return res.status(400).json({error:'Invalid appearance preferences'}); req.user.appearance={theme:b.theme,mode:b.mode,accent:b.accent.toLowerCase(),density:b.density,sidebar:b.sidebar};save();res.json({appearance:req.user.appearance}); });
+app.post('/api/admin/owner-token', auth, (req,res)=>{const owner=db.settings.ownerId===req.user.id;if(!owner&&req.user.role!=='admin')return res.status(403).json({error:'Administrator account required'});res.json({token:jwt.sign({id:req.user.id,role:owner?'owner':'staffadmin'},JWT_SECRET,{expiresIn:'12h'})});});
+app.post('/api/owner/initialize', authLimit, auth, async (req,res)=>{if(db.settings.ownerId)return res.status(409).json({error:'Platform ownership is already initialized.'});if(!db.settings.ownerInitializationRequired||!safeEq(String(req.body.serverKey||''),JWT_SECRET))return res.status(403).json({error:'One-time initialization is unavailable or the server key is incorrect.'});if(!(await claimOwner(req.user.id,true)))return res.status(409).json({error:'Another account completed owner initialization.'});req.user.role='owner';save();res.json({ok:true,token:jwt.sign({id:req.user.id,role:'owner'},JWT_SECRET,{expiresIn:'12h'})});});
 
 function projectView(p) {
   const owner = db.users.find(u => u.id === p.userId);
@@ -357,7 +335,7 @@ app.delete('/api/projects/:id', auth, (req, res) => { const p = ownProject(req, 
 app.get('/api/profile', auth, (req, res) => res.json(publicUser(req.user)));
 app.put('/api/profile', auth, (req, res) => { req.user.displayName = String(req.body.displayName || '').trim(); save(); res.json(publicUser(req.user)); });
 app.post('/api/settings/password', authLimit, auth, async (req, res) => { req.user.passHash = await bcrypt.hash(String(req.body.newPassword || ''), 10); save(); res.json({ ok: true }); });
-app.delete('/api/account', auth, async (req, res) => { db.projects.filter(p => p.userId === req.user.id).forEach(deleteProject); db.users = db.users.filter(u => u.id!== req.user.id); save(); res.json({ ok: true }); });
+app.delete('/api/account', auth, async (req, res) => { if(req.user.id===db.settings.ownerId)return res.status(403).json({error:'Permanent Super Admin account cannot be deleted.'}); db.projects.filter(p => p.userId === req.user.id).forEach(deleteProject); db.users = db.users.filter(u => u.id!== req.user.id); save(); res.json({ ok: true }); });
 
 app.get('/api/billing', auth, (req, res) => res.json(publicUser(req.user)));
 app.post('/api/billing/pay', auth, async (req, res) => {
@@ -369,13 +347,14 @@ app.post('/api/billing/pay', auth, async (req, res) => {
 app.get('/billing/return', async (req, res) => { const ref = String(req.query.reference || ''); let ok = false; try { ok = ref && await creditPayment(ref); } catch {} res.redirect('/#/billing?paid=' + (ok? '1' : '0')); });
 
 app.post('/api/admin/login', (req, res) => { if (req.body.password!== ADMIN_PASSWORD) return res.status(401).json({ error: 'Wrong' }); res.json({ token: jwt.sign({ role: 'admin' }, JWT_SECRET, { expiresIn: '12h' }) }); });
-app.get('/api/admin/overview', adminAuth, (req, res) => { res.json({ stats: { users: db.users.length, projects: db.projects.length }, users: db.users, projects: db.projects, payments: db.payments }); });
+app.post('/api/admin/users/:id/role', adminAuth, (req,res)=>{if(req.adminRole!=='owner')return res.status(403).json({error:'Super Admin only'});const u=db.users.find(x=>x.id===req.params.id);if(!u)return res.status(404).json({error:'User not found'});if(u.id===db.settings.ownerId)return res.status(403).json({error:'Permanent owner role cannot be changed.'});const role=String(req.body.role||'user');if(!['user','staff','admin'].includes(role))return res.status(400).json({error:'Invalid role'});if(role==='user')delete u.role;else u.role=role;save();res.json({ok:true,role:u.role||'user'});});
+app.get('/api/admin/overview', adminAuth, (req, res) => { res.json({ currentRole:req.adminRole, stats: { users: db.users.length, projects: db.projects.length }, users: db.users, projects: db.projects, payments: db.payments }); });
 
 const cfBusy = new Set();
 async function syncSites() {}
 app.use(express.static(path.join(__dirname, 'public')));
 app.use((req, res) => res.status(404).send('Not found'));
-app.listen(PORT, () => {
+init().then(() => app.listen(PORT, () => {
   console.log('ADEZ NEXUS HOSTING running on ' + PORT + ' GitHub:' + (GITHUB_CLIENT_ID? 'ON' : 'OFF'));
   db.projects.filter(p => p.type === 'bot' && p.desired === 'running').forEach(p => { const o = db.users.find(u => u.id === p.userId); if (o && isActive(o)) runner.start(p); });
-});
+})).catch(e => { console.error('Database initialization failed:', e.message); process.exit(1); });

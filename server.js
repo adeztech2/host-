@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const nodemailer = require('nodemailer');
-const { db, save, init, close } = require('./db');
+const { db, save, init, close, claimOwner } = require('./db');
 const E = require('./engine');
 
 const PORT = process.env.PORT || 3000;
@@ -20,8 +20,6 @@ const ADMIN_ENV = (process.env.ADMIN_PASSWORD || '').trim();
 const ADMIN_PASSWORD = ADMIN_ENV || crypto.randomBytes(9).toString('base64url'); // temporary one is printed in the logs if you forget to set it
 const PSK = process.env.PAYSTACK_SECRET_KEY;
 const GH_ID = (process.env.GITHUB_CLIENT_ID || '').trim(), GH_SECRET = (process.env.GITHUB_CLIENT_SECRET || '').trim();
-const TURNSTILE_SECRET = (process.env.TURNSTILE_SECRET || '').trim(), TURNSTILE_SITE_KEY = (process.env.TURNSTILE_SITE_KEY || '').trim();
-const TURNSTILE_ON = !!(TURNSTILE_SECRET && TURNSTILE_SITE_KEY);
 const MAX_PROJECTS = Number(process.env.MAX_PROJECTS || 10);
 const RESERVED = ['www', 'app', 'api', 'admin', 'mail', 'static', 's', 'dashboard', 'login', 'status'];
 const RESERVED_ENV = ['PORT', 'PATH', 'HOME'];
@@ -60,7 +58,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const daysLeft = u => Math.max(0, Math.ceil((expiry(u) - now()) / DAY));
 const userStatus = u => u.blocked ? 'blocked' : !u.verified ? 'unverified' : (u.paidUntil && now() < u.paidUntil) ? 'paid' : now() < (u.trialEndsAt || 0) ? 'trial' : 'expired';
 const publicUser = u => ({
-  id: u.id, email: u.email, displayName: u.displayName || u.email.split('@')[0], status: userStatus(u), active: isActive(u), daysLeft: daysLeft(u),
+  id: u.id, email: u.email, role: db.settings.ownerId === u.id ? 'owner' : (u.role || 'user'), appearance: u.appearance || null, displayName: u.displayName || u.email.split('@')[0], status: userStatus(u), active: isActive(u), daysLeft: daysLeft(u),
   trialEndsAt: u.trialEndsAt, paidUntil: u.paidUntil || 0, price: E.getPrice(), hasPassword: !!u.passHash,
   github: { connected: !!u.ghToken, login: u.githubLogin || null },
   storage: { usedBytes: E.usageBytes(u.id), quotaBytes: E.quotaBytes(u) }
@@ -101,24 +99,6 @@ async function sendEmail(to, subject, html) {
   throw new Error('Email is not configured');
 }
 const sendCode = (email, code) => sendEmail(email, `Your ADEZ NEXUS HOSTING code: ${code}`, `<div style="font-family:sans-serif"><h2>Welcome to ADEZ NEXUS HOSTING</h2><p>Your verification code:</p><p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p><p>It expires in 15 minutes.</p></div>`);
-
-/* ---------- "verify you are human" ---------- */
-const usedHuman = new Map();
-setInterval(() => { for (const [k, exp] of usedHuman) if (now() > exp) usedHuman.delete(k); }, 300000).unref();
-async function verifyHuman(req) {
-  try {
-    if (TURNSTILE_ON) {
-      const token = String(req.body.cfToken || ''); if (!token) return false;
-      const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: TURNSTILE_SECRET, response: token, remoteip: req.ip || '' }) });
-      return !!(await r.json()).success;
-    }
-    const [n, exp, sig] = String(req.body.humanToken || '').split('.'), answer = String(req.body.humanAnswer || '').trim();
-    if (!n || !exp || !sig || !answer || now() > Number(exp) || usedHuman.has(n)) return false;
-    usedHuman.set(n, Number(exp)); // single use, burned on every attempt
-    return safeEq(sig, hmac(`human.${n}.${exp}.${answer}`));
-  } catch (e) { console.error('human check', e.message); return false; }
-}
-const HUMAN_FAIL = { error: 'Human check failed. Please try again.' };
 
 /* ---------- GitHub helpers ---------- */
 const tokenOf = u => u && u.ghToken ? E.decrypt(u.ghToken) : null;
@@ -205,42 +185,44 @@ app.post('/api/paystack/webhook', express.raw({ type: '*/*' }), async (req, res)
 app.use(express.json({ limit: '200kb' }));
 
 /* ---------- public config ---------- */
-app.get('/api/health', (req, res) => res.json({ ok: true, mail: mailMode, requireVerify: requireVerify(), baseUrlSet: !!process.env.BASE_URL, githubCallback: `${baseOf(req)}/api/github/callback`, adminConfigured: !!ADMIN_ENV || !!db.settings.adminHash, githubConfigured: !!(GH_ID && GH_SECRET), storage: E.storeMode(), persistentDb: !!process.env.MONGODB_URI, baseDomain: BASE_DOMAIN || null }));
-app.get('/api/config', (req, res) => res.json({ price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), currency: 'KES', human: TURNSTILE_ON ? 'turnstile' : 'math', turnstileSiteKey: TURNSTILE_ON ? TURNSTILE_SITE_KEY : '', github: !!(GH_ID && GH_SECRET), baseDomain: BASE_DOMAIN || null }));
-app.get('/api/human', limiter(60, 15 * 60000), (req, res) => {
-  if (TURNSTILE_ON) return res.json({ type: 'turnstile' });
-  const a = crypto.randomInt(2, 10), b = crypto.randomInt(2, 10), n = uid(), exp = now() + 5 * 60000;
-  res.json({ type: 'math', question: `${a} + ${b}`, token: `${n}.${exp}.${hmac(`human.${n}.${exp}.${a + b}`)}` });
-});
-
+app.get('/api/health', (req, res) => res.json({ ok: true, mail: mailMode, requireVerify: requireVerify(), baseUrlSet: !!process.env.BASE_URL, githubCallback: `${baseOf(req)}/api/github/callback`, adminConfigured: !!ADMIN_ENV || !!db.settings.adminHash, githubConfigured: !!(GH_ID && GH_SECRET), storage: E.storeMode(), persistentDb: !!process.env.MONGODB_URI, baseDomain: BASE_DOMAIN || null, ownerInitializationRequired: !!db.settings.ownerInitializationRequired }));
+app.get('/api/config', (req, res) => res.json({ price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), currency: 'KES', github: !!(GH_ID && GH_SECRET), baseDomain: BASE_DOMAIN || null }));
 /* ---------- auth ---------- */
 function auth(req, res, next) {
   try {
     const d = jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), JWT_SECRET);
     if (d.role !== 'user') throw new Error();
-    const u = db.users.find(x => x.id === d.id); if (!u) throw new Error();
+    const u = db.users.find(x => x.id === d.id); if (!u || u.blocked) throw new Error();
     req.user = u; next();
   } catch { res.status(401).json({ error: 'Please log in again' }); }
 }
 function adminAuth(req, res, next) {
-  try { if (jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), JWT_SECRET).role !== 'admin') throw new Error(); next(); }
-  catch { res.status(401).json({ error: 'Admin only' }); }
+  try {
+    const d = jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), JWT_SECRET);
+    if (d.role === 'owner' && db.settings.ownerId === d.id && db.users.some(u => u.id === d.id)) { req.adminRole = 'owner'; req.adminUserId = d.id; return next(); }
+    if (d.role === 'admin') { req.adminRole = 'admin'; return next(); }
+    if (d.role === 'staffadmin' && db.users.some(u => u.id === d.id && u.role === 'admin' && !u.blocked && u.verified !== false)) { req.adminRole = 'admin'; return next(); }
+    throw new Error();
+  } catch { res.status(401).json({ error: 'Admin only' }); }
 }
+function superAdminAuth(req, res, next) {
+  adminAuth(req, res, () => req.adminRole === 'owner' ? next() : res.status(403).json({ error: 'Super Admin only' }));
+}
+
 const authLimit = limiter(20, 15 * 60000);
 const tokenFor = u => jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' });
 const activate = u => { if (!u.verified) { u.verified = true; u.trialEndsAt = now() + E.getTrialDays() * DAY; } u.code = null; };
 
 app.post('/api/auth/signup', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json(HUMAN_FAIL);
   const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || '');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw bad('Invalid email');
   if (password.length < 8) throw bad('Password must be at least 8 characters');
   let u = db.users.find(x => x.email === email);
   if (u && u.verified) throw new HttpError(409, 'This email already has an account. Please log in.');
   const code = String(crypto.randomInt(100000, 1000000)), passHash = await bcrypt.hash(password, 10);
-  if (!u) { u = { id: uid(), email, verified: false, trialEndsAt: 0, paidUntil: 0, blocked: false, createdAt: now() }; db.users.push(u); }
+  if (!u) { u = { id: uid(), email, verified: false, trialEndsAt: 0, paidUntil: 0, blocked: false, createdAt: now(), ownerCandidate: !!db.settings.ownerBootstrapAllowed && db.users.length === 0 }; db.users.push(u); }
   Object.assign(u, { passHash, code, codeExp: now() + 15 * 60000, codeTries: 0 });
-  if (!requireVerify()) { activate(u); save(); return res.json({ ok: true, verified: true, token: tokenFor(u), user: publicUser(u) }); }
+  if (!requireVerify()) { activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); return res.json({ ok: true, verified: true, token: tokenFor(u), user: publicUser(u) }); }
   save();
   try { await sendCode(email, code); } catch (e) { console.error('mail', e.message); throw new HttpError(500, 'Could not send the verification email. Please try again later.'); }
   res.json({ ok: true });
@@ -252,19 +234,18 @@ app.post('/api/auth/resend', authLimit, async (req, res) => {
   try { await sendCode(u.email, u.code); } catch (e) { console.error('mail', e.message); throw new HttpError(500, 'Could not send the email'); }
   res.json({ ok: true });
 });
-app.post('/api/auth/verify', authLimit, (req, res) => {
+app.post('/api/auth/verify', authLimit, async (req, res) => {
   const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
   if (!u || !u.code) throw bad('Invalid code');
   if (now() > u.codeExp || u.codeTries >= 5) throw bad('Code expired. Please request a new one.');
   u.codeTries++;
   if (!safeEq(u.code, String(req.body.code || '').trim())) { save(); throw bad('Invalid code'); }
-  activate(u); save(); res.json({ ok: true });
+  activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); res.json({ ok: true });
 });
 app.post('/api/auth/login', authLimit, async (req, res) => {
-  if (!(await verifyHuman(req))) return res.status(400).json(HUMAN_FAIL);
   const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
   if (!u || !u.passHash || !(await bcrypt.compare(String(req.body.password || ''), u.passHash))) throw new HttpError(401, u && !u.passHash ? 'This account uses GitHub. Press "Continue with GitHub".' : 'Incorrect email or password');
-  if (!u.verified && !requireVerify()) { activate(u); save(); }
+  if (!u.verified && !requireVerify()) { activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); }
   if (!u.verified) return res.status(403).json({ error: 'Please verify your email first', needVerify: true });
   if (u.blocked) throw new HttpError(403, 'Your account has been blocked. Please contact the admin.');
   res.json({ token: tokenFor(u), user: publicUser(u) });
@@ -303,9 +284,9 @@ app.get('/api/github/callback', async (req, res) => {
     if (!best) return fail('Your GitHub account has no verified email. Verify one on GitHub, then try again.');
     const email = best.email.toLowerCase();
     let u = db.users.find(x => x.githubId === me.json.id) || db.users.find(x => x.email === email);
-    if (!u) { u = { id: uid(), email, verified: true, trialEndsAt: now() + E.getTrialDays() * DAY, paidUntil: 0, blocked: false, createdAt: now(), displayName: me.json.name || me.json.login }; db.users.push(u); }
+    if (!u) { u = { id: uid(), email, verified: true, trialEndsAt: now() + E.getTrialDays() * DAY, paidUntil: 0, blocked: false, createdAt: now(), displayName: me.json.name || me.json.login, ownerCandidate: !!db.settings.ownerBootstrapAllowed && db.users.length === 0 }; db.users.push(u); }
     if (!u.githubId) { u.githubId = me.json.id; u.githubLogin = me.json.login; }
-    activate(u); save();
+    activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save();
     if (u.blocked) return fail('Your account has been blocked. Please contact the admin.');
     res.redirect('/#/oauth?token=' + encodeURIComponent(tokenFor(u)));
   } catch (e) { console.error('github callback', e.message); fail('GitHub sign-in failed. Please try again.'); }
@@ -523,6 +504,20 @@ app.put('/api/profile', auth, (req, res) => {
   if (name.length < 1 || name.length > 40) throw bad('Display name must be 1-40 characters');
   req.user.displayName = name; save(); res.json(publicUser(req.user));
 });
+const THEME_IDS = ['midnight-dark','render-inspired','oled-black','ocean-blue','purple-neon','emerald-green','light-professional','cyberpunk'];
+app.put('/api/preferences/appearance', auth, (req, res) => {
+  const b = req.body || {}, theme = String(b.theme || ''), mode = String(b.mode || ''), accent = String(b.accent || '');
+  if (!THEME_IDS.includes(theme) || !['dark','light'].includes(mode) || !/^(#[0-9a-fA-F]{6})$/.test(accent) || !['compact','comfortable'].includes(b.density) || !['dark','light','transparent'].includes(b.sidebar)) throw bad('Invalid appearance preferences');
+  req.user.appearance = { theme, mode, accent: accent.toLowerCase(), density: b.density, sidebar: b.sidebar }; save(); res.json({ appearance: req.user.appearance });
+});
+app.post('/api/admin/owner-token', auth, (req, res) => { const owner = db.settings.ownerId === req.user.id; if (!owner && req.user.role !== 'admin') throw new HttpError(403, 'Administrator account required'); res.json({ token: jwt.sign({ id: req.user.id, role: owner ? 'owner' : 'staffadmin' }, JWT_SECRET, { expiresIn: '12h' }) }); });
+app.post('/api/owner/initialize', authLimit, auth, async (req, res) => {
+  if (db.settings.ownerId) throw new HttpError(409, 'Platform ownership is already initialized.');
+  if (!db.settings.ownerInitializationRequired || !safeEq(String(req.body.serverKey || ''), JWT_SECRET)) throw new HttpError(403, 'One-time initialization is unavailable or the server key is incorrect.');
+  if (!(await claimOwner(req.user.id, true))) throw new HttpError(409, 'Another account has completed owner initialization.');
+  req.user.role = 'owner'; delete req.user.ownerCandidate; save();
+  res.json({ ok: true, token: jwt.sign({ id: req.user.id, role: 'owner' }, JWT_SECRET, { expiresIn: '12h' }) });
+});
 app.post('/api/settings/password', authLimit, auth, async (req, res) => {
   const cur = String(req.body.currentPassword || ''), next = String(req.body.newPassword || '');
   if (req.user.passHash && !(await bcrypt.compare(cur, req.user.passHash))) throw bad('Current password is incorrect');
@@ -531,6 +526,7 @@ app.post('/api/settings/password', authLimit, auth, async (req, res) => {
 });
 app.delete('/api/account', authLimit, auth, async (req, res) => {
   const u = req.user, given = String(req.body.password || '');
+  if (u.id === db.settings.ownerId) throw new HttpError(403, 'The permanent Super Admin account cannot be deleted. Use the secure owner recovery process instead.');
   if (u.passHash ? !(await bcrypt.compare(given, u.passHash)) : given.toLowerCase() !== u.email) throw bad(u.passHash ? 'Incorrect password' : 'Type your email address to confirm');
   for (const p of db.projects.filter(x => x.userId === u.id)) await E.removeProject(p);
   db.projects = db.projects.filter(p => p.userId !== u.id); db.users = db.users.filter(x => x.id !== u.id); save();
@@ -579,11 +575,11 @@ app.post('/api/admin/setup', limiter(5, 15 * 60000), async (req, res) => {
   res.json({ token: jwt.sign({ role: 'admin' }, JWT_SECRET, { expiresIn: '12h' }) });
 });
 app.get('/api/admin/overview', adminAuth, (req, res) => {
-  const users = db.users.map(u => ({ id: u.id, email: u.email, status: userStatus(u), daysLeft: daysLeft(u), blocked: !!u.blocked, github: u.githubLogin || null, createdAt: u.createdAt, projects: db.projects.filter(p => p.userId === u.id).length, usedBytes: E.usageBytes(u.id), quotaBytes: E.quotaBytes(u) }));
+  const users = db.users.map(u => ({ id: u.id, email: u.email, role: db.settings.ownerId === u.id ? 'owner' : (u.role || 'user'), status: userStatus(u), daysLeft: daysLeft(u), blocked: !!u.blocked, github: u.githubLogin || null, createdAt: u.createdAt, projects: db.projects.filter(p => p.userId === u.id).length, usedBytes: E.usageBytes(u.id), quotaBytes: E.quotaBytes(u) }));
   const projects = db.projects.map(p => ({ ...projectView(p), owner: (db.users.find(u => u.id === p.userId) || {}).email }));
   const c = s => users.filter(u => u.status === s).length;
   res.json({
-    settings: { price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), requireVerify: requireVerify() },
+    currentRole: req.adminRole, settings: { price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), requireVerify: requireVerify() },
     stats: { users: users.length, trial: c('trial'), paid: c('paid'), expired: c('expired'), blocked: c('blocked'), projects: projects.length, live: projects.filter(p => p.status === 'live').length, bots: db.botDeployments.length, activeBots: db.botDeployments.filter(b => ['queued','building','live'].includes(db.projects.find(p => p.id === b.projectId)?.status)).length, botTemplates: db.botTemplates.length, usedBytes: users.reduce((s, u) => s + u.usedBytes, 0), revenue: db.payments.reduce((s, p) => s + p.amount, 0) },
     users, projects, payments: [...db.payments].reverse().slice(0, 200)
   });
@@ -599,9 +595,24 @@ app.put('/api/admin/settings', adminAuth, (req, res) => {
 });
 const userById = req => { const u = db.users.find(x => x.id === req.params.id); if (!u) throw new HttpError(404, 'User not found'); return u; };
 app.post('/api/admin/users/:id/block', adminAuth, (req, res) => {
-  const u = userById(req); u.blocked = !!req.body.blocked; save();
+  const u = userById(req); if (u.id === db.settings.ownerId) throw new HttpError(403, 'The permanent Super Admin cannot be suspended.'); u.blocked = !!req.body.blocked; save();
   if (u.blocked) db.projects.filter(p => p.userId === u.id).forEach(p => E.stopService(p.id)); else resumeUser(u.id);
   res.json({ ok: true });
+});
+app.post('/api/admin/users', superAdminAuth, async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || '');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || password.length < 12) throw bad('Provide a valid email and a password of at least 12 characters.');
+  if (db.users.some(u => u.email === email)) throw new HttpError(409, 'An account with that email already exists.');
+  const role = String(req.body.role || 'admin'); if (!['admin','staff'].includes(role)) throw bad('Role must be admin or staff');
+  const u = { id: uid(), email, passHash: await bcrypt.hash(password, 10), displayName: email.split('@')[0], verified: true, blocked: false, role, createdAt: now(), trialEndsAt: 0, paidUntil: 0 };
+  db.users.push(u); save(); res.status(201).json({ id: u.id, email: u.email, role });
+});
+app.post('/api/admin/users/:id/role', superAdminAuth, (req, res) => {
+  const u = userById(req), role = String(req.body.role || 'user');
+  if (u.id === db.settings.ownerId) throw new HttpError(403, 'The permanent Super Admin role cannot be changed.');
+  if (!['user','admin','staff'].includes(role)) throw bad('Role must be user, staff, or admin');
+  if (role === 'user') delete u.role; else u.role = role;
+  save(); res.json({ ok: true, role: u.role || 'user' });
 });
 app.post('/api/admin/users/:id/verify', adminAuth, (req, res) => { activate(userById(req)); save(); res.json({ ok: true }); });
 app.post('/api/admin/users/:id/extend', adminAuth, (req, res) => {
@@ -640,7 +651,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 (async () => {
   try { await init(); } catch (e) { console.error('Could not connect to the database:', e.message); process.exit(1); }
   console.log('Database: ' + (process.env.MONGODB_URI ? 'MongoDB' : 'local JSON file (NOT persistent on Render free - set MONGODB_URI)'));
-  console.log('Mail: ' + mailMode + ' | email verification: ' + (requireVerify() ? 'REQUIRED' : 'off') + ' | human check: ' + (TURNSTILE_ON ? 'Turnstile' : 'math') + ' | GitHub OAuth: ' + (GH_ID && GH_SECRET ? 'configured' : 'NOT configured') + ' | static storage: ' + E.storeMode());
+  console.log('Mail: ' + mailMode + ' | email verification: ' + (requireVerify() ? 'REQUIRED' : 'off') + ' | GitHub OAuth: ' + (GH_ID && GH_SECRET ? 'configured' : 'NOT configured') + ' | static storage: ' + E.storeMode());
   if (ADMIN_ENV) console.log('Admin password: set via ADMIN_PASSWORD'); else console.warn('ADMIN PASSWORD (temporary, changes on every restart): ' + ADMIN_PASSWORD + '  <- set ADMIN_PASSWORD to choose your own');
   const server = app.listen(PORT, () => { console.log('ADEZ NEXUS HOSTING v2 listening on ' + PORT); E.boot(); });
   setInterval(E.enforce, 60000).unref();

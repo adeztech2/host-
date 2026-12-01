@@ -11,6 +11,7 @@ const COLS = ['users', 'projects', 'payments', 'botTemplates', 'botDeployments']
 
 const db = { users: [], projects: [], payments: [], botTemplates: [], botDeployments: [], settings: {}, pending: {} };
 let mode = 'json', cols = {}, hashes = {}, kvHash = {}, timer = null, flushing = null, again = false, client = null;
+const OWNER_LOCK = path.join(DATA, '.owner-claim.lock');
 
 async function init() {
   if (process.env.MONGODB_URI) {
@@ -33,6 +34,11 @@ async function init() {
   } else if (fs.existsSync(FILE)) {
     Object.assign(db, JSON.parse(fs.readFileSync(FILE, 'utf8')));
   }
+  db.settings ||= {};
+  const oldOwnerState = JSON.stringify({ ownerId:db.settings.ownerId, ownerInitializationRequired:db.settings.ownerInitializationRequired, ownerBootstrapAllowed:db.settings.ownerBootstrapAllowed });
+  if (!db.settings.ownerId && db.users.length && !db.settings.ownerInitializationRequired) db.settings.ownerInitializationRequired = true;
+  if (!db.settings.ownerId && !db.users.length && db.settings.ownerInitializationRequired === undefined) db.settings.ownerBootstrapAllowed = true;
+  if (oldOwnerState !== JSON.stringify({ ownerId:db.settings.ownerId, ownerInitializationRequired:db.settings.ownerInitializationRequired, ownerBootstrapAllowed:db.settings.ownerBootstrapAllowed })) save();
   return mode;
 }
 
@@ -55,6 +61,9 @@ async function flushMongo() {
   }
 }
 function flushJson() {
+  if (fs.existsSync(FILE)) {
+    try { const disk = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (disk.settings?.ownerId) { db.settings.ownerId = disk.settings.ownerId; db.settings.ownerBootstrapAllowed = false; db.settings.ownerInitializationRequired = false; } } catch {}
+  }
   const tmp = FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(db));
   fs.renameSync(tmp, FILE);
@@ -69,7 +78,39 @@ async function flush() {
   })();
   return flushing;
 }
+async function claimOwner(userId, initializeExisting = false) {
+  if (db.settings.ownerId) return db.settings.ownerId === userId;
+  if (mode === 'mongo') {
+    try {
+      const result = await cols.kv.findOneAndUpdate({ _id: 'platform-owner' }, { $setOnInsert: { _id: 'platform-owner', value: { userId } } }, { upsert: true, returnDocument: 'after' });
+      const row = result && result.value && result.value.value ? result.value : result;
+      const ownerId = row && row.value && row.value.userId;
+      if (ownerId) db.settings.ownerId = ownerId;
+      if (ownerId === userId) { db.settings.ownerBootstrapAllowed = false; db.settings.ownerInitializationRequired = false; save(); return true; }
+      return false;
+    } catch (e) {
+      if (e.code !== 11000) throw e;
+      const row = await cols.kv.findOne({ _id: 'platform-owner' });
+      if (row?.value?.userId) db.settings.ownerId = row.value.userId;
+      return row?.value?.userId === userId;
+    }
+  }
+  let fd;
+  try { fd = fs.openSync(OWNER_LOCK, 'wx'); } catch { return false; }
+  try {
+    if (fs.existsSync(FILE)) {
+      const disk = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+      if (disk.settings?.ownerId) { db.settings.ownerId = disk.settings.ownerId; return disk.settings.ownerId === userId; }
+      if ((disk.settings?.ownerInitializationRequired && !initializeExisting) || (disk.settings?.ownerBootstrapAllowed === false && !initializeExisting)) return false;
+    }
+    if (db.settings.ownerId) return db.settings.ownerId === userId;
+    if (!initializeExisting && (db.settings.ownerInitializationRequired || db.settings.ownerBootstrapAllowed === false)) return false;
+    if (initializeExisting && !db.settings.ownerInitializationRequired) return false;
+    db.settings.ownerId = userId; db.settings.ownerBootstrapAllowed = false; db.settings.ownerInitializationRequired = false;
+    flushJson(); save(); return true;
+  } finally { fs.closeSync(fd); try { fs.unlinkSync(OWNER_LOCK); } catch {} }
+}
 function save() { clearTimeout(timer); timer = setTimeout(flush, 300); }
 async function close() { clearTimeout(timer); await flush(); if (flushing) await flushing; if (client) await client.close(); }
 
-module.exports = { db, save, flush, close, init, DATA, mode: () => mode };
+module.exports = { db, save, flush, close, init, claimOwner, DATA, mode: () => mode };
