@@ -9,7 +9,21 @@
 <meta name="description" content="ADEZ NEXUS HOSTING gives builders a clean path from GitHub to production — with live logs, managed deployments, and simple M-Pesa billing.">
 <script>
   tailwind = { config: { darkMode: 'class' } };
-  if (localStorage.getItem('mh_theme') === 'dark') document.documentElement.classList.add('dark'); // Render-inspired light default; retain an explicit dark preference
+  const themeIds = ['midnight-dark','render-inspired','oled-black','ocean-blue','purple-neon','emerald-green','light-professional','cyberpunk'];
+  let bootAppearance = null;
+  try {
+    const token = localStorage.getItem('mh_token') || '', payload = token.split('.')[1], userId = payload ? JSON.parse(atob(payload.replace(/-/g,'+').replace(/_/g,'/'))).id : '';
+    if (userId && /^[a-f0-9]{8,64}$/i.test(userId)) bootAppearance = JSON.parse(localStorage.getItem('mh_appearance_' + userId) || 'null');
+  } catch {}
+  if (!bootAppearance || !themeIds.includes(bootAppearance.theme)) bootAppearance = { theme:'render-inspired', mode:localStorage.getItem('mh_theme') === 'dark' ? 'dark' : 'light', accent:'#d6bd83', density:'comfortable', sidebar:'dark' };
+  if (!/^#[0-9a-f]{6}$/i.test(bootAppearance.accent || '')) bootAppearance.accent='#d6bd83';
+  document.documentElement.dataset.theme=themeIds.includes(bootAppearance.theme)?bootAppearance.theme:'render-inspired';
+  document.documentElement.dataset.mode=bootAppearance.mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.density=bootAppearance.density === 'compact' ? 'compact' : 'comfortable';
+  document.documentElement.dataset.sidebar=['dark','light','transparent'].includes(bootAppearance.sidebar)?bootAppearance.sidebar:'dark';
+  document.documentElement.style.setProperty('--user-accent',bootAppearance.accent);
+  try { const n=parseInt(bootAppearance.accent.slice(1),16), r=(n>>16)&255,g=(n>>8)&255,b=n&255, lum=[r,g,b].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0); document.documentElement.style.setProperty('--accent-ink',lum>.179?'#101318':'#ffffff'); } catch {}
+  if (bootAppearance.mode === 'dark') document.documentElement.classList.add('dark');
 </script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -180,6 +194,63 @@
   @media(max-width:900px){.nexus-sidebar{background:#111519}.nexus-app-main,.nexus-admin-main{padding:22px 20px 32px}.nexus-app-main{width:auto}.nexus-admin-main{width:100%;margin:0}}
   @media(max-width:640px){.nexus-app-main,.nexus-admin-main{padding:18px 16px 28px}.nexus-app-main{width:auto}.nexus-stat{padding:14px}.nexus-stat-value{font-size:21px}}
 </style>
+<style id="adez-appearance-system">
+  :root{--user-accent:#d6bd83;--surface:#f5f6f7;--surface-raised:#fff;--surface-soft:#eef0f2;--line:#e1e5e9;--ink:#20252b;--subtle:#66717d;--glow:transparent;color-scheme:light}
+  html[data-theme="midnight-dark"]{--surface:#080d17;--surface-raised:#101827;--surface-soft:#172235;--line:#2b3d57;--ink:#f3f6fc;--subtle:#a5b3c7;--glow:rgba(59,130,246,.14)}
+  html[data-theme="render-inspired"]{--surface:#f5f6f7;--surface-raised:#fff;--surface-soft:#f0f2f4;--line:#e2e6ea;--ink:#20252b;--subtle:#66717d;--glow:transparent}
+  html[data-theme="oled-black"]{--surface:#000;--surface-raised:#080808;--surface-soft:#101010;--line:#232323;--ink:#f4f4f5;--subtle:#a1a1aa;--glow:color-mix(in srgb,var(--user-accent) 10%,transparent)}
+  html[data-theme="ocean-blue"]{--surface:#071426;--surface-raised:#0d2038;--surface-soft:#132b47;--line:#274560;--ink:#edf7ff;--subtle:#a5bdcf;--glow:rgba(6,182,212,.12)}
+  html[data-theme="purple-neon"]{--surface:#100b1d;--surface-raised:#1b1230;--surface-soft:#25183e;--line:#493469;--ink:#f6f0ff;--subtle:#c4b4d8;--glow:rgba(168,85,247,.16)}
+  html[data-theme="emerald-green"]{--surface:#07130f;--surface-raised:#102019;--surface-soft:#172b22;--line:#2b4939;--ink:#effaf3;--subtle:#a6c1ae;--glow:rgba(16,185,129,.12)}
+  html[data-theme="light-professional"]{--surface:#fff;--surface-raised:#fff;--surface-soft:#f7f8fa;--line:#d9dee5;--ink:#202733;--subtle:#5f6b7a;--glow:transparent}
+  html[data-theme="cyberpunk"]{--surface:#090914;--surface-raised:#141426;--surface-soft:#1c1c34;--line:#34345c;--ink:#f5f3ff;--subtle:#b4b2ce;--glow:rgba(99,102,241,.18)}
+  html[data-mode="dark"]{color-scheme:dark}html[data-mode="light"]{color-scheme:light}
+  html[data-mode="light"]{--surface:#f5f6f7;--surface-raised:#fff;--surface-soft:#f0f2f4;--line:#e1e5e9;--ink:#20252b;--subtle:#596574;--glow:transparent}
+  html[data-mode="light"][data-theme="oled-black"]{--surface:#050505;--surface-raised:#111;--surface-soft:#1b1b1b;--line:#343434;--ink:#fafafa;--subtle:#c2c2c2}
+  html[data-mode="light"][data-theme="ocean-blue"]{--surface:#edf6fb;--surface-raised:#fff;--surface-soft:#e2f0f6;--line:#c5dce7;--ink:#122635;--subtle:#526b7a}
+  html[data-mode="light"][data-theme="purple-neon"]{--surface:#f8f4fc;--surface-raised:#fff;--surface-soft:#f0e8f8;--line:#dccce9;--ink:#291a36;--subtle:#675673}
+  html[data-mode="light"][data-theme="emerald-green"]{--surface:#f1f8f3;--surface-raised:#fff;--surface-soft:#e8f2eb;--line:#cbded0;--ink:#1d3325;--subtle:#53695a}
+  html[data-mode="light"][data-theme="cyberpunk"]{--surface:#f5f4fb;--surface-raised:#fff;--surface-soft:#eae9f5;--line:#d1cfe6;--ink:#25243c;--subtle:#5d5b77}
+  html[data-mode="dark"]{--ink:#f4f6fa;--subtle:#b1bac7}
+  html[data-mode="dark"] body,html[data-mode="dark"] .nexus-app-main,html[data-mode="dark"] .nexus-admin-main{background:var(--surface)!important;color:var(--ink)!important}
+  html[data-mode="light"] body,html[data-mode="light"] .nexus-app-main,html[data-mode="light"] .nexus-admin-main{background:var(--surface)!important;color:var(--ink)!important}
+  html[data-mode="light"] body:before,html[data-mode="dark"] body:before{background:radial-gradient(circle at 88% -10%,var(--glow),transparent 36%)}
+  html[data-mode="light"] .nexus-app-header,html[data-mode="light"] .nexus-admin-header,html[data-mode="light"] .nexus-public-header{background:color-mix(in srgb,var(--surface-raised) 94%,transparent)!important;border-color:var(--line)!important;color:var(--ink)!important}
+  html[data-mode="dark"] .nexus-app-header,html[data-mode="dark"] .nexus-admin-header,html[data-mode="dark"] .nexus-public-header{background:color-mix(in srgb,var(--surface-raised) 96%,transparent)!important;border-color:var(--line)!important;color:var(--ink)!important}
+  html[data-mode="light"] .nexus-app-header .nexus-brand-name,html[data-mode="light"] .nexus-admin-header .nexus-brand-name{color:var(--ink)!important}
+  html[data-mode="dark"] .nexus-app-header .nexus-brand-name,html[data-mode="dark"] .nexus-admin-header .nexus-brand-name{color:var(--ink)!important}
+  html[data-theme] .nexus-brand-parent,html[data-theme] .nexus-kicker,html[data-theme] .nexus-nexus-kicker{color:var(--user-accent)!important}
+  html[data-theme] .nexus-btn-primary{background:var(--user-accent)!important;border-color:var(--user-accent)!important;color:var(--accent-ink,#101318)!important;box-shadow:0 5px 20px color-mix(in srgb,var(--user-accent) 22%,transparent)!important}
+  html[data-theme] .nexus-btn-primary:hover{filter:brightness(1.08)}
+  html[data-theme] .nexus-btn-secondary{background:var(--surface-raised)!important;color:var(--ink)!important;border-color:var(--line)!important}
+  html[data-theme] .nexus-card,html[data-theme] .nexus-card-flat,html[data-theme] .nexus-console,html[data-theme] .nexus-deployment-card,html[data-theme] .nexus-quick{background:var(--surface-raised)!important;color:var(--ink)!important;border-color:var(--line)!important;box-shadow:0 8px 28px color-mix(in srgb,var(--ink) 5%,transparent)!important}
+  html[data-theme] .bg-white,html[data-theme] .bg-zinc-950,html[data-theme] .dark\:bg-zinc-950{background-color:var(--surface-raised)!important}
+  html[data-theme] [class*='border-zinc-'],html[data-theme] [class*='border-[#203451']{border-color:var(--line)!important}
+  html[data-theme] [class*='text-cyan-'],html[data-theme] [class*='text-emerald-']{color:var(--user-accent)!important}
+  html[data-theme] .nexus-input,html[data-theme] input,html[data-theme] select,html[data-theme] textarea{background:var(--surface-raised)!important;color:var(--ink)!important;border-color:var(--line)!important}
+  html[data-theme] .nexus-input:focus,html[data-theme] input:focus,html[data-theme] select:focus,html[data-theme] textarea:focus{border-color:var(--user-accent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--user-accent) 25%,transparent)!important}
+  html[data-theme] .text-zinc-500,html[data-theme] .nexus-muted{color:var(--subtle)!important}
+  html[data-mode="light"] .text-white,html[data-mode="light"] .text-zinc-100,html[data-mode="light"] .text-zinc-300{color:var(--ink)!important}
+  html[data-theme] .nexus-sidebar{background:var(--sidebar-surface,var(--surface-raised))!important;border-color:var(--line)!important}
+  html[data-sidebar="dark"] .nexus-sidebar{--sidebar-surface:#111519!important;color:#f4f6f8!important}
+  html[data-sidebar="light"] .nexus-sidebar{--sidebar-surface:var(--surface-raised)!important;color:var(--ink)!important}
+  html[data-sidebar="transparent"] .nexus-sidebar{--sidebar-surface:color-mix(in srgb,var(--surface) 82%,transparent)!important;backdrop-filter:blur(18px)}
+  html[data-sidebar="light"] .nexus-sidebar-brand-copy strong,html[data-sidebar="light"] .nexus-sidebar-link{color:var(--ink)!important}
+  html[data-density="compact"] .nexus-stat{padding:12px}html[data-density="compact"] .nexus-quick{min-height:65px;padding:11px}html[data-density="compact"] .nexus-page{--tw-space-y-reverse:0;row-gap:12px}html[data-density="compact"] .nexus-shell{padding-top:22px;padding-bottom:28px}
+
+  html[data-mode="dark"][data-theme="render-inspired"],html[data-mode="dark"][data-theme="light-professional"]{--surface:#101418;--surface-raised:#181e24;--surface-soft:#222930;--line:#343d47;--ink:#f4f6fa;--subtle:#b1bac7;--glow:transparent}
+  html[data-theme] .nexus-footer,html[data-theme] .nexus-steps,html[data-theme] .nexus-step,html[data-theme] .nexus-terminal,html[data-theme] .nexus-health,html[data-theme] .nexus-contact-link,html[data-theme] .nexus-cta{background:var(--surface-raised)!important;color:var(--ink)!important;border-color:var(--line)!important}
+  html[data-theme] .nexus-table th,html[data-theme] .nexus-table td,html[data-theme] table th,html[data-theme] table td{border-color:var(--line)!important;color:var(--ink)}
+  html[data-theme] .nexus-stat-icon,html[data-theme] .nexus-icon,html[data-theme] .nexus-quick i,html[data-theme] .nexus-sidebar-link.active i{color:var(--user-accent)!important}
+  html[data-theme] .nexus-sidebar-link.active{background:color-mix(in srgb,var(--user-accent) 15%,var(--surface-raised))!important;color:var(--ink)!important;box-shadow:inset 3px 0 var(--user-accent)!important}
+  html[data-theme] .nexus-nav-link:hover,html[data-theme] .nexus-sidebar-link:hover,html[data-theme] .nexus-contact-link:hover{border-color:var(--user-accent)!important}
+  html[data-theme] .logs{background:var(--surface)!important;color:var(--ink)!important;border-color:var(--line)!important}
+  html[data-theme] .nexus-deployment-status,html[data-theme] .nexus-dash-status{color:var(--ink)!important;border-color:color-mix(in srgb,var(--user-accent) 55%,var(--line))!important;background:color-mix(in srgb,var(--user-accent) 13%,var(--surface-raised))!important}
+  html[data-mode="light"] .nexus-deployment-meta span{color:var(--ink)!important}
+  html[data-theme] .nexus-sidebar-backdrop{background:rgba(0,0,0,.58)}
+  .theme-preview{height:76px;border-radius:11px;overflow:hidden;border:1px solid rgba(127,127,127,.25);display:flex;padding:8px;gap:7px}.theme-preview span{display:block;border-radius:5px}.theme-preview .tp-side{width:20%;background:var(--tp-side)}.theme-preview .tp-main{flex:1;background:var(--tp-bg);padding:6px}.theme-preview .tp-card{height:19px;background:var(--tp-card);border:1px solid var(--tp-line);margin-bottom:5px}.theme-preview .tp-accent{height:7px;width:42%;background:var(--tp-accent)}
+  @media(prefers-reduced-motion:reduce){html[data-theme] *,html[data-theme] *:before,html[data-theme] *:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
 <div id="root" class="flex flex-col flex-1 min-h-screen"></div>
@@ -190,6 +261,8 @@
 // Same origin when served by the ADEZ NEXUS HOSTING server (recommended). Set window.MH_API only if the page is hosted elsewhere.
 const API_BASE = typeof window.MH_API === 'string' ? window.MH_API : '';
 let token = localStorage.getItem('mh_token'), atoken = sessionStorage.getItem('mh_admin');
+const THEME_OPTIONS = [{id:'midnight-dark',name:'Midnight Dark',accent:'#4f8cff',surface:'#080d17',card:'#101827',side:'#101827'},{id:'render-inspired',name:'Render-Inspired',accent:'#d6bd83',surface:'#f5f6f7',card:'#ffffff',side:'#111519'},{id:'oled-black',name:'OLED Black',accent:'#5ca7ff',surface:'#000000',card:'#080808',side:'#050505'},{id:'ocean-blue',name:'Ocean Blue',accent:'#22d3ee',surface:'#071426',card:'#0d2038',side:'#0a192d'},{id:'purple-neon',name:'Purple Neon',accent:'#c084fc',surface:'#100b1d',card:'#1b1230',side:'#170f27'},{id:'emerald-green',name:'Emerald Green',accent:'#34d399',surface:'#07130f',card:'#102019',side:'#0b1812'},{id:'light-professional',name:'Light Professional',accent:'#3976d2',surface:'#ffffff',card:'#ffffff',side:'#f7f8fa'},{id:'cyberpunk',name:'Cyberpunk',accent:'#818cf8',surface:'#090914',card:'#141426',side:'#101020'}];
+let appearance = {theme:document.documentElement.dataset.theme||'render-inspired',mode:document.documentElement.dataset.mode||'light',accent:document.documentElement.style.getPropertyValue('--user-accent').trim()||'#d6bd83',density:document.documentElement.dataset.density==='compact'?'compact':'comfortable',sidebar:document.documentElement.dataset.sidebar||'dark'};
 let me = null, health = null, pollT = null, logCtl = null;
 let cfg = { price: 70, trialDays: 14, storageGB: 10, github: false, baseDomain: null };
 const ADEZ_PHONE = '+254111783552', ADEZ_PHONE_HREF = 'tel:+254111783552', ADEZ_CHANNEL = 'https://whatsapp.com/channel/0029Vb8N0xYLikgHxdGh790m', ADEZ_GROUP = 'https://chat.whatsapp.com/CQKxbaUHijZ2JcPVpuGbqL?s=cl&p=a&iam=2';
@@ -222,13 +295,29 @@ async function api(p, o = {}, t = token) {
   if (!r.ok) { const e = new Error(j.error || 'Something went wrong'); e.status = r.status; e.data = j; throw e; }
   return j;
 }
-const setTheme = d => { document.documentElement.classList.toggle('dark', d); localStorage.setItem('mh_theme', d ? 'dark' : 'light'); };
-const toggleTheme = () => setTheme(!document.documentElement.classList.contains('dark'));
-function logout() { token = null; me = null; localStorage.removeItem('mh_token'); location.hash = '#/'; }
+function applyAppearance(value, cache = true) {
+  const p = { ...appearance, ...(value || {}) };
+  if (!THEME_OPTIONS.some(t => t.id === p.theme)) p.theme = 'render-inspired';
+  if (!['dark','light'].includes(p.mode)) p.mode = 'light';
+  if (!/^#[0-9a-f]{6}$/i.test(p.accent || '')) p.accent = '#d6bd83';
+  if (!['compact','comfortable'].includes(p.density)) p.density = 'comfortable';
+  if (!['dark','light','transparent'].includes(p.sidebar)) p.sidebar = 'dark';
+  appearance = p; const root = document.documentElement;
+  root.dataset.theme=p.theme; root.dataset.mode=p.mode; root.dataset.density=p.density; root.dataset.sidebar=p.sidebar;
+  root.style.setProperty('--user-accent',p.accent); const n=parseInt(p.accent.slice(1),16),rgb=[(n>>16)&255,(n>>8)&255,n&255].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4}),lum=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722; root.style.setProperty('--accent-ink',lum>.179?'#101318':'#ffffff'); root.classList.toggle('dark',p.mode==='dark');
+  localStorage.setItem('mh_theme',p.mode);
+  if (cache) {
+    try { const id = me?.id || getTokenUserId(token); if (id) localStorage.setItem('mh_appearance_'+id,JSON.stringify(p)); } catch {}
+  }
+}
+function getTokenUserId(value) { try { return JSON.parse(atob(value.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).id || ''; } catch { return ''; } }
+const setTheme = d => { applyAppearance({ ...appearance, mode:d?'dark':'light' }); if (token) api('/preferences/appearance',{method:'PUT',body:appearance},token).then(r=>{if(me)me.appearance=r.appearance;}).catch(e=>toast(e.message,true)); };
+const toggleTheme = () => setTheme(appearance.mode !== 'dark');
+function logout() { token = null; me = null; atoken = null; localStorage.removeItem('mh_token'); sessionStorage.removeItem('mh_admin'); applyAppearance({theme:'render-inspired',mode:'light',accent:'#d6bd83',density:'comfortable',sidebar:'dark'}, false); location.hash = '#/'; }
 async function loadCfg() { try { cfg = { ...cfg, ...(await api('/config', {}, null)) }; } catch {} }
 async function checkHealth() { try { health = await api('/health', {}, null); } catch { health = { ok: false }; } const el = $('#apiStatus'); if (el) el.innerHTML = statusHtml(); }
 const statusHtml = () => health === null ? 'Checking…' : health.ok ? '<span class="text-emerald-500">●</span> All systems normal' : '<span class="text-red-500">●</span> API unreachable';
-async function loadMe() { if (!token) return null; try { me = await api('/me'); } catch (e) { if (e.status === 401) { token = null; localStorage.removeItem('mh_token'); } me = null; } return me; }
+async function loadMe() { if (!token) return null; try { me = await api('/me'); if (me.appearance) applyAppearance(me.appearance); else applyAppearance({theme:'render-inspired',mode:'light',accent:'#d6bd83',density:'comfortable',sidebar:'dark'}); } catch (e) { if (e.status === 401) { token = null; atoken = null; localStorage.removeItem('mh_token'); sessionStorage.removeItem('mh_admin'); applyAppearance({theme:'render-inspired',mode:'light',accent:'#d6bd83',density:'comfortable',sidebar:'dark'}, false); } me = null; } return me; }
 async function requireAuth() {
   if (await loadMe()) return true;
   if (token) { publicShell(`<div class="max-w-md mx-auto px-4 py-24 text-center"><div class="nexus-card p-8"><div class="flex justify-center mb-4">${logo}</div><div class="nexus-kicker">RECONNECTING TO THE NEXUS</div><h1 class="text-xl font-bold mt-3 mb-2">The server is waking up</h1><p class="text-sm text-zinc-500 mb-6">Free servers sleep when idle and can take up to a minute to start.</p><button class="${btn}" onclick="route()">Try again <i class="fas fa-rotate"></i></button></div></div>`); return false; }
@@ -262,7 +351,7 @@ function headerHtml(mode) {
         <div class="px-3 py-3 border-b border-zinc-800 mb-1"><div class="text-sm font-bold truncate">${esc(nm)}</div><div class="text-xs text-zinc-500 truncate mt-1">${esc(me?.email || '')}</div></div>
         <a class="block px-3 py-2.5 text-sm rounded-lg hover:bg-white/5" href="#/dashboard">Projects</a><a class="block px-3 py-2.5 text-sm rounded-lg hover:bg-white/5" href="#/marketplace">Bot marketplace</a><a class="block px-3 py-2.5 text-sm rounded-lg hover:bg-white/5" href="#/my-bots">My bots</a>
         <a class="block px-3 py-2.5 text-sm rounded-lg hover:bg-white/5" href="#/billing">Billing &amp; payments</a>
-        <a class="block px-3 py-2.5 text-sm rounded-lg hover:bg-white/5" href="#/settings">Settings</a>
+        <a class="block px-3 py-2.5 text-sm rounded-lg hover:bg-white/5" href="#/settings">Settings</a>${me?.role === 'owner' || me?.role === 'admin' ? '<a class="block px-3 py-2.5 text-sm rounded-lg hover:bg-white/5" href="#/admin">Admin console</a>' : ''}
         <button class="block w-full text-left px-3 py-2.5 text-sm rounded-lg text-rose-300 hover:bg-rose-500/10" onclick="logout()">Log out</button></div></div>`;
   } else if (mode === 'admin') {
     right = `${themeBtn}${atoken ? `<button class="nexus-btn-secondary !py-2.5" onclick="adminLogout()">Admin log out</button>` : ''}<a class="nexus-btn-secondary !py-2.5" href="#/">Home</a>`;
@@ -287,6 +376,7 @@ function customerNav(path, q) {
     ['#/marketplace', 'layer-group', 'Bot Templates', path === 'marketplace' || path === 'deploy'],
     ['#/billing', 'wallet', 'Wallet', path === 'billing'],
     ['#/settings?tab=profile', 'user', 'Profile', path === 'settings' && q.get('tab') === 'profile'],
+    ['#/settings?tab=theme', 'palette', 'Theme settings', path === 'settings' && q.get('tab') === 'theme'],
     ['tel:+254111783552', 'headset', 'Support', false],
     ['#/settings', 'sliders', 'Settings', path === 'settings' && q.get('tab') !== 'profile']
   ];
@@ -598,11 +688,12 @@ async function settingsView() {
   if (!(await requireAuth())) return;
   const dark = document.documentElement.classList.contains('dark');
   appShell(`<div class="max-w-xl mx-auto space-y-5"><div><div class="nexus-kicker">ACCOUNT / PREFERENCES</div><h1 class="text-3xl sm:text-4xl font-bold nexus-heading mt-2">Settings</h1></div>
-    <form id="fn" class="${card} p-6 space-y-3"><h2 class="font-medium">Profile</h2><div><label class="${lbl}">Display name</label><input class="${inp}" id="dn" maxlength="40" value="${esc(me.displayName)}" required></div><div><label class="${lbl}">Email</label><input class="${inp} opacity-60" value="${esc(me.email)}" disabled></div><button class="${btn}">Save</button></form>
+    ${health?.ownerInitializationRequired && me.role !== 'owner' ? `<section class="${card} p-5 !border-amber-500/50"><h2 class="font-semibold">One-time platform owner initialization</h2><p class="text-sm text-zinc-500 mt-2">This installation already contained accounts, so no new signup was promoted. Verify server ownership with the configured JWT_SECRET to claim the permanent Super Admin role for this account.</p><form id="ownerInit" class="flex flex-col sm:flex-row gap-2 mt-4"><input id="ownerServerKey" class="${inp}" type="password" autocomplete="off" placeholder="Server key (JWT_SECRET)" required><button class="${btn}">Initialize ownership</button></form></section>` : ''}<form id="fn" class="${card} p-6 space-y-3"><h2 class="font-medium">Profile</h2><div><label class="${lbl}">Display name</label><input class="${inp}" id="dn" maxlength="40" value="${esc(me.displayName)}" required></div><div><label class="${lbl}">Email</label><input class="${inp} opacity-60" value="${esc(me.email)}" disabled></div><button class="${btn}">Save</button></form>
     <div class="${card} p-6"><h2 class="font-medium mb-2">GitHub</h2>${me.github.connected ? `<p class="text-sm text-zinc-500 mb-3">Connected as <b>${esc(me.github.login || '')}</b>.</p><button class="${btn2}" id="gdis">Disconnect</button>` : `<p class="text-sm text-zinc-500 mb-3">Not connected.</p><a class="${btn2}" href="#/new"><i class="fab fa-github"></i> Connect GitHub</a>`}</div>
     <form id="fp" class="${card} p-6 space-y-3"><h2 class="font-medium">${me.hasPassword ? 'Change password' : 'Set a password'}</h2>${me.hasPassword ? `<input class="${inp}" type="password" id="cp" placeholder="Current password" required autocomplete="current-password">` : '<p class="text-xs text-zinc-500">You signed up with GitHub. Add a password to log in with email as well.</p>'}<input class="${inp}" type="password" id="np" placeholder="New password (at least 8 characters)" minlength="8" required autocomplete="new-password"><input class="${inp}" type="password" id="np2" placeholder="Confirm new password" required autocomplete="new-password"><button class="${btn}">Save password</button></form>
     <div class="${card} p-6"><h2 class="font-medium mb-3">Appearance</h2><div class="flex gap-2"><button id="tl" class="${btn2} ${dark ? '' : '!border-emerald-500'}">☀️ Light</button><button id="td" class="${btn2} ${dark ? '!border-emerald-500' : ''}">🌙 Dark</button></div></div>
     <form id="fd" class="${card} p-6 space-y-3 !border-red-500/40"><h2 class="font-medium text-red-500">Delete account</h2><p class="text-sm text-zinc-500">Permanently deletes your account and every project. This cannot be undone.</p><input class="${inp}" type="password" id="dp" placeholder="${me.hasPassword ? 'Confirm with your password' : 'Type your email address to confirm'}" required><button class="${btnDanger}">Delete my account</button></form></div>`);
+  if ($('#ownerInit')) $('#ownerInit').onsubmit=async e=>{e.preventDefault();try{const r=await api('/owner/initialize',{method:'POST',body:{serverKey:$('#ownerServerKey').value}});atoken=r.token;sessionStorage.setItem('mh_admin',atoken);await checkHealth();await loadMe();toast('Permanent owner access initialized');location.hash='#/admin';}catch(err){toast(err.message,true);}};
   $('#fn').onsubmit = async e => { e.preventDefault(); try { await api('/profile', { method: 'PUT', body: { displayName: $('#dn').value } }); toast('Saved'); await loadMe(); } catch (err) { toast(err.message, true); } };
   if ($('#gdis')) $('#gdis').onclick = async () => { await api('/github/disconnect', { method: 'POST' }); toast('GitHub disconnected'); settingsView(); };
   $('#fp').onsubmit = async e => { e.preventDefault(); if ($('#np').value !== $('#np2').value) return toast('Passwords do not match', true); try { await api('/settings/password', { method: 'POST', body: { currentPassword: $('#cp') ? $('#cp').value : '', newPassword: $('#np').value } }); toast('Password saved'); settingsView(); } catch (err) { toast(err.message, true); } };
@@ -610,6 +701,20 @@ async function settingsView() {
   $('#fd').onsubmit = async e => { e.preventDefault(); if (!confirm('Delete your account permanently?')) return; try { await api('/account', { method: 'DELETE', body: { password: $('#dp').value } }); toast('Account deleted'); logout(); } catch (err) { toast(err.message, true); } };
 }
 
+async function themeSettingsView() {
+  if (!(await requireAuth())) return;
+  const original = { ...appearance }, draft = { ...appearance };
+  const updatePreview = () => { applyAppearance(draft, false); document.querySelectorAll('[data-theme-card]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.themeCard===draft.theme))); };
+  const cardMarkup = THEME_OPTIONS.map(t => `<button type="button" data-theme-card="${t.id}" aria-pressed="${t.id===draft.theme}" class="theme-choice nexus-card p-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" style="--tp-bg:${t.surface};--tp-card:${t.card};--tp-side:${t.side};--tp-accent:${t.accent};--tp-line:${t.accent}55" aria-label="Preview ${t.name}"><div class="theme-preview"><span class="tp-side"></span><span class="tp-main"><span class="tp-card"></span><span class="tp-accent"></span></span></div><span class="block mt-3 text-sm font-semibold">${t.name}</span><span class="block text-xs text-zinc-500 mt-1">Accent preview <i class="inline-block w-2 h-2 rounded-full" style="background:${t.accent}"></i></span></button>`).join('');
+  appShell(`<div class="max-w-5xl mx-auto"><div class="nexus-kicker">ACCOUNT / PERSONALIZATION</div><h1 class="text-3xl sm:text-4xl font-bold nexus-heading mt-2">Theme settings</h1><p class="text-sm text-zinc-500 mt-2 mb-7">Preview an appearance in place, then apply it to every ADEZ NEXUS HOST page.</p><section class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3" id="themeGrid">${cardMarkup}</section><section class="${card} p-5 mt-5"><h2 class="font-semibold">Appearance controls</h2><div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4"><label class="text-sm">Mode<select id="themeMode" class="${inp} mt-2"><option value="light">Light</option><option value="dark">Dark</option></select></label><label class="text-sm">Accent color<div class="flex gap-2 mt-2"><input id="themeAccent" type="color" class="h-11 w-14 p-1 rounded-lg border" aria-label="Choose accent color"><input id="themeAccentHex" class="${inp}" aria-label="Accent hex color" maxlength="7"></div></label><label class="text-sm">Sidebar appearance<select id="themeSidebar" class="${inp} mt-2"><option value="dark">Dark</option><option value="light">Light</option><option value="transparent">Translucent</option></select></label><label class="text-sm">Dashboard density<select id="themeDensity" class="${inp} mt-2"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label></div><div class="flex flex-wrap gap-3 mt-5"><button id="themeApply" class="${btn}"><i class="fas fa-check"></i> Apply appearance</button><button id="themeCancel" class="${btn2}">Cancel preview</button><span id="themeSaveStatus" class="self-center text-xs text-zinc-500" aria-live="polite">Changes are a live preview until applied.</span></div></section></div>`);
+  const mode=$('#themeMode'), accent=$('#themeAccent'), hex=$('#themeAccentHex'), side=$('#themeSidebar'), density=$('#themeDensity');
+  mode.value=draft.mode; accent.value=draft.accent; hex.value=draft.accent; side.value=draft.sidebar; density.value=draft.density;
+  document.querySelectorAll('[data-theme-card]').forEach(b=>b.onclick=()=>{draft.theme=b.dataset.themeCard; draft.accent=THEME_OPTIONS.find(t=>t.id===draft.theme).accent; accent.value=draft.accent; hex.value=draft.accent; updatePreview();});
+  mode.onchange=()=>{draft.mode=mode.value;updatePreview();}; side.onchange=()=>{draft.sidebar=side.value;updatePreview();}; density.onchange=()=>{draft.density=density.value;updatePreview();};
+  accent.oninput=()=>{draft.accent=accent.value;hex.value=accent.value;updatePreview();}; hex.oninput=()=>{if(/^#[0-9a-f]{6}$/i.test(hex.value)){draft.accent=hex.value;accent.value=hex.value;updatePreview();}};
+  $('#themeApply').onclick=async()=>{const b=$('#themeApply');b.disabled=true;try{const result=await api('/preferences/appearance',{method:'PUT',body:draft});me.appearance=result.appearance;applyAppearance(result.appearance);Object.assign(original,result.appearance);$('#themeSaveStatus').textContent='Appearance saved to your account.';toast('Appearance saved');}catch(e){$('#themeSaveStatus').textContent=e.message;toast(e.message,true);}finally{b.disabled=false;}};
+  $('#themeCancel').onclick=()=>{draft.theme=original.theme;draft.mode=original.mode;draft.accent=original.accent;draft.sidebar=original.sidebar;draft.density=original.density;mode.value=draft.mode;accent.value=draft.accent;hex.value=draft.accent;side.value=draft.sidebar;density.value=draft.density;updatePreview();$('#themeSaveStatus').textContent='Preview cancelled. Saved appearance restored.';};
+}
 /* ===================== bot marketplace ===================== */
 const botArt = `<div class="w-12 h-12 rounded-2xl grid place-items-center bg-blue-500/15 border border-cyan-400/20 text-cyan-300"><i class="fas fa-robot text-xl"></i></div>`;
 function botCard(t) { return `<article class="${card} p-5 lift flex flex-col"><div class="flex items-start justify-between gap-3">${t.imageUrl ? `<img src="${esc(t.imageUrl)}" alt="" class="w-12 h-12 rounded-2xl object-cover border border-cyan-400/20">` : botArt}<span class="text-xs text-cyan-300 border border-cyan-400/20 rounded-full px-2 py-1">${t.published === false ? 'Draft' : 'Available'}</span></div><h3 class="font-semibold mt-5">${esc(t.name)}</h3><p class="text-sm text-zinc-500 mt-2 line-clamp-3">${esc(t.description || 'Deploy a managed Node.js bot from a verified template.')}</p><div class="flex items-center justify-between text-xs text-zinc-500 mt-5"><span>${esc(t.framework || 'Node.js')}</span><b class="text-white">KES ${esc(t.price ?? 0)}</b></div><div class="flex gap-2 mt-5"><a class="${btn2} flex-1" href="#/marketplace/${t.id}">View details</a><a class="${btn} flex-1" href="#/deploy/bot/${t.id}">Deploy now</a></div></article>`; }
@@ -627,6 +732,7 @@ async function adminDeploymentsView() { if (!atoken) return adminView(); const t
 /* ===================== admin ===================== */
 function adminLogout() { atoken = null; sessionStorage.removeItem('mh_admin'); adminView(); }
 async function adminView() {
+  if (!atoken && token) { try { atoken=(await api('/admin/owner-token',{},token)).token; sessionStorage.setItem('mh_admin',atoken); } catch {} }
   if (!atoken) {
     const unset = health && health.adminConfigured === false;
     adminShell(`<div class="max-w-sm mx-auto py-16"><div class="${card} p-8"><div class="flex justify-center mb-4">${logo}</div><div class="nexus-kicker text-center">ADEZ TECH / ADMIN ACCESS</div><h1 class="text-2xl font-bold text-center mt-3 mb-6">Admin console</h1>
@@ -665,14 +771,16 @@ async function adminView() {
       <form id="fs" class="grid sm:grid-cols-4 gap-3 items-end"><div><label class="${lbl}">Monthly price (KES)</label><input class="${inp}" type="number" min="10" id="sp" value="${esc(st.price)}" required></div><div><label class="${lbl}">Free trial (days)</label><input class="${inp}" type="number" min="0" max="90" id="sd" value="${esc(st.trialDays)}" required></div><div><label class="${lbl}">Default storage (GB)</label><input class="${inp}" type="number" min="0.1" step="any" id="sg" value="${esc(st.storageGB)}" required></div><button class="${btn}">Save</button>
         <label class="flex items-center gap-2 text-sm sm:col-span-4"><input type="checkbox" id="sv" ${st.requireVerify ? 'checked' : ''}> Require email verification <span class="text-xs text-zinc-500">(turn on only when email sending works, otherwise nobody can sign up)</span></label></form></section>
     <div class="flex flex-wrap gap-3"><a class="${btn}" href="#/admin/bots"><i class="fas fa-robot"></i> Manage bot templates</a><a class="${btn2}" href="#/admin/deployments"><i class="fas fa-activity"></i> View bot deployments (${s.bots})</a></div>
-    <section><h2 class="font-medium mb-3">Users</h2><div class="${card} p-4 overflow-x-auto"><table class="w-full"><tr><th class="${th}">Email</th><th class="${th}">Status</th><th class="${th}">Days</th><th class="${th}">Projects</th><th class="${th}">Storage</th><th class="${th}"></th></tr>
-    ${d.users.map(u => `<tr class="border-t border-zinc-200 dark:border-zinc-800"><td class="${td}">${esc(u.email)}${u.github ? ` <span class="text-xs text-zinc-500"><i class="fab fa-github"></i> ${esc(u.github)}</span>` : ''}</td><td class="${td}">${esc(u.status)}</td><td class="${td}">${u.daysLeft}</td><td class="${td}">${u.projects}</td><td class="${td}">${fmtB(u.usedBytes)} / ${fmtB(u.quotaBytes)}</td><td class="${td}"><div class="flex gap-2 flex-wrap">${u.status === 'unverified' ? `<button class="${btn2}" onclick="adm('/users/${u.id}/verify',{})">Verify</button>` : ''}<button class="${btn2}" onclick="editStorage('${u.id}')">Storage</button><button class="${btn2}" onclick="adm('/users/${u.id}/block',{blocked:${!u.blocked}})">${u.blocked ? 'Unblock' : 'Block'}</button><button class="${btn2}" onclick="adm('/users/${u.id}/extend',{days:30})">+30d</button></div></td></tr>`).join('')}</table></div></section>
+    ${d.currentRole === 'owner' ? `<section class="${card} p-5"><h2 class="font-medium mb-3">Create administrator or staff</h2><form id="createStaff" class="grid sm:grid-cols-4 gap-3"><input class="${inp} sm:col-span-1" id="staffEmail" type="email" placeholder="Email" required><input class="${inp} sm:col-span-1" id="staffPassword" type="password" minlength="12" placeholder="Temporary password (12+ chars)" required><select id="staffRole" class="${inp}"><option value="admin">Administrator</option><option value="staff">Staff</option></select><button class="${btn}">Create account</button></form><p class="text-xs text-zinc-500 mt-2">Share credentials securely with the intended staff member; they should change the password after signing in.</p></section>` : ''}<section><h2 class="font-medium mb-3">Users</h2><div class="${card} p-4 overflow-x-auto"><table class="w-full"><tr><th class="${th}">Email</th><th class="${th}">Role</th><th class="${th}">Status</th><th class="${th}">Days</th><th class="${th}">Projects</th><th class="${th}">Storage</th><th class="${th}"></th></tr>
+    ${d.users.map(u => `<tr class="border-t border-zinc-200 dark:border-zinc-800"><td class="${td}">${esc(u.email)}${u.github ? ` <span class="text-xs text-zinc-500"><i class="fab fa-github"></i> ${esc(u.github)}</span>` : ''}</td><td class="${td}">${esc(u.role || 'user')}</td><td class="${td}">${esc(u.status)}</td><td class="${td}">${u.daysLeft}</td><td class="${td}">${u.projects}</td><td class="${td}">${fmtB(u.usedBytes)} / ${fmtB(u.quotaBytes)}</td><td class="${td}"><div class="flex gap-2 flex-wrap">${u.role === 'owner' ? '<span class="text-xs text-amber-600 font-semibold">Permanent owner</span>' : `${d.currentRole === 'owner' ? `<select aria-label="Role for ${esc(u.email)}" class="${inp} !w-auto !py-1" onchange="changeUserRole('${u.id}',this.value)"><option value="user" ${u.role==='user'?'selected':''}>User</option><option value="staff" ${u.role==='staff'?'selected':''}>Staff</option><option value="admin" ${u.role==='admin'?'selected':''}>Admin</option></select>` : ''}<button class="${btn2}" onclick="adm('/users/${u.id}/block',{blocked:${!u.blocked}})">${u.blocked ? 'Unblock' : 'Block'}</button>`}${u.status === 'unverified' ? `<button class="${btn2}" onclick="adm('/users/${u.id}/verify',{})">Verify</button>` : ''}<button class="${btn2}" onclick="editStorage('${u.id}')">Storage</button><button class="${btn2}" onclick="adm('/users/${u.id}/extend',{days:30})">+30d</button></div></td></tr>`).join('')}</table></div></section>
     <section><h2 class="font-medium mb-3">Projects</h2><div class="${card} p-4 overflow-x-auto"><table class="w-full"><tr><th class="${th}">Name</th><th class="${th}">Owner</th><th class="${th}">Type</th><th class="${th}">Status</th><th class="${th}">Size</th><th class="${th}"></th></tr>
     ${d.projects.map(p => `<tr class="border-t border-zinc-200 dark:border-zinc-800"><td class="${td}"><a class="hover:underline text-emerald-500" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.name)}</a></td><td class="${td}">${esc(p.owner)}</td><td class="${td}">${esc(p.kind)}</td><td class="${td}">${pill(p.status)}</td><td class="${td}">${fmtB(p.sizeBytes)}</td><td class="${td}"><div class="flex gap-2"><button class="${btn2}" onclick="adm('/projects/${p.id}/suspend',{suspended:${p.suspendedBy !== 'admin'}})">${p.suspendedBy === 'admin' ? 'Turn on' : 'Turn off'}</button><button class="${btnDanger}" onclick="if(confirm('Delete this project permanently?'))adm('/projects/${p.id}',null,'DELETE')">Delete</button></div></td></tr>`).join('')}</table></div></section>
     <section><h2 class="font-medium mb-3">Payments</h2><div class="${card} p-4 overflow-x-auto"><table class="w-full"><tr><th class="${th}">Date</th><th class="${th}">Email</th><th class="${th}">Amount</th><th class="${th}">Channel</th></tr>
     ${d.payments.map(p => `<tr class="border-t border-zinc-200 dark:border-zinc-800"><td class="${td}">${new Date(p.at).toLocaleString()}</td><td class="${td}">${esc(p.email)}</td><td class="${td}">KES ${esc(p.amount)}</td><td class="${td}">${esc(p.channel)}</td></tr>`).join('') || `<tr><td class="${td} text-zinc-500" colspan="4">No payments yet</td></tr>`}</table></div></section></div>`);
+  if ($('#createStaff')) $('#createStaff').onsubmit=async e=>{e.preventDefault();try{await api('/admin/users',{method:'POST',body:{email:$('#staffEmail').value,password:$('#staffPassword').value,role:$('#staffRole').value}},atoken);toast('Administrator account created');adminView();}catch(err){toast(err.message,true);}};
   $('#fs').onsubmit = async e => { e.preventDefault(); try { const r = await api('/admin/settings', { method: 'PUT', body: { price: $('#sp').value, trialDays: $('#sd').value, storageGB: $('#sg').value, requireVerify: $('#sv').checked } }, atoken); cfg = { ...cfg, ...r }; toast('Saved'); } catch (err) { toast(err.message, true); } };
 }
+async function changeUserRole(id,role){if(!confirm(`Set this account's role to ${role}?`))return adminView();try{await api('/admin/users/'+id+'/role',{method:'POST',body:{role}},atoken);toast('Role updated');adminView();}catch(e){toast(e.message,true);adminView();}}
 async function adm(path, body, method) { try { await api('/admin' + path, { method: method || 'POST', body }, atoken); toast('Done'); adminView(); } catch (e) { toast(e.message, true); } }
 function editStorage(id) { const v = prompt('Storage for this user in GB (leave empty to use the default):'); if (v === null) return; adm(`/users/${id}/storage`, { gb: v.trim() === '' ? null : Number(v) }); }
 
@@ -681,7 +789,7 @@ function route() {
   stopAll(); $('#modal').innerHTML = '';
   const { path, parts } = parseHash(); window.scrollTo(0, 0);
   if (token && (path === '#/login' || path === '#/signup')) { location.hash = '#/dashboard'; return; }
-  const R = { '': landing, login: () => authView('login'), signup: () => authView('signup'), verify: verifyView, oauth: oauthView, dashboard: dashboardView, new: () => parts[1] === 'configure' ? configureView() : newView(), project: () => projectView(), billing: billingView, settings: settingsView, marketplace: () => parts[1] ? botDetailsView() : marketplaceView(), deploy: () => parts[1] === 'bot' ? botDeployView() : landing, 'my-bots': myBotsView, admin: () => parts[1] === 'bots' ? adminBotsView() : parts[1] === 'deployments' ? adminDeploymentsView() : adminView() };
+  const R = { '': landing, login: () => authView('login'), signup: () => authView('signup'), verify: verifyView, oauth: oauthView, dashboard: dashboardView, new: () => parts[1] === 'configure' ? configureView() : newView(), project: () => projectView(), billing: billingView, settings: () => parseHash().q.get('tab') === 'theme' ? themeSettingsView() : settingsView(), marketplace: () => parts[1] ? botDetailsView() : marketplaceView(), deploy: () => parts[1] === 'bot' ? botDeployView() : landing, 'my-bots': myBotsView, admin: () => parts[1] === 'bots' ? adminBotsView() : parts[1] === 'deployments' ? adminDeploymentsView() : adminView() };
   (R[parts[0] || ''] || landing)();
 }
 addEventListener('hashchange', route);
