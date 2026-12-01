@@ -4,12 +4,12 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ADEZ NEXUS HOSTING — Ship without the server room</title>
-<meta name="theme-color" content="#080808" />
+<meta name="theme-color" content="#f5f6f7" />
 <link rel="icon" type="image/png" href="/adez-nexus-hosting-logo.png" />
 <meta name="description" content="ADEZ NEXUS HOSTING gives builders a clean path from GitHub to production — with live logs, managed deployments, and simple M-Pesa billing.">
 <script>
   tailwind = { config: { darkMode: 'class' } };
-  if (localStorage.getItem('mh_theme') !== 'light') document.documentElement.classList.add('dark'); // dark by default
+  if (localStorage.getItem('mh_theme') === 'dark') document.documentElement.classList.add('dark'); // Render-inspired light default; retain an explicit dark preference
 </script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -138,6 +138,45 @@
   .nexus-app-main [class*="border-[#203451"],.nexus-app-main [class*="border-zinc-"],.nexus-admin-main [class*="border-[#203451"],.nexus-admin-main [class*="border-zinc-"]{border-color:#e1e5e9!important}
   body:has(.nexus-app-header) .nexus-footer,body:has(.nexus-admin-header) .nexus-footer{background:#fff;border-color:#e1e5e9}
   body:has(.nexus-app-header) .nexus-footer-inner,body:has(.nexus-admin-header) .nexus-footer-inner{color:#66717c}
+  .nexus-public-header{background:#fff;border-color:#e4e7eb;box-shadow:0 1px 2px rgba(16,24,40,.04);color:#111827}
+  .nexus-public-header .nexus-brand-name{color:#111827}.nexus-public-header .nexus-brand-parent{color:#8d7442}
+  .nexus-public-header .nexus-nav-link{color:#66717c;border-radius:7px}.nexus-public-header .nexus-nav-link:hover{color:#20252b;background:#f0f2f4}
+  .nexus-public-header .nexus-btn-primary{background:#d6bd83;color:#171717;border:1px solid #cbb075;box-shadow:none;border-radius:7px}
+  .nexus-public-header .nexus-btn-secondary{background:#fff;color:#37414b;border:1px solid #d9dee4;border-radius:7px}
+  .nexus-public-main{background:#f5f6f7;color:#20252b}
+  .nexus-public-main .nexus-hero,.nexus-public-main .nexus-section{background:#f5f6f7;color:#20252b}
+  .nexus-public-main h1,.nexus-public-main h2,.nexus-public-main h3,.nexus-public-main strong{color:#20252b}
+  .nexus-public-main .nexus-kicker{color:#7b6840!important;font-size:10px;letter-spacing:.13em}
+  .nexus-public-main .text-zinc-500,.nexus-public-main .nexus-muted{color:#66717c!important}
+  .nexus-public-main .text-white,.nexus-public-main .text-zinc-100,.nexus-public-main .text-zinc-300{color:#20252b!important}
+  .nexus-public-main .nexus-card,.nexus-public-main .nexus-card-flat,.nexus-public-main .nexus-feature,.nexus-public-main .nexus-price,.nexus-public-main .nexus-step,.nexus-public-main .nexus-cta{background:#fff!important;border:1px solid #e1e5e9!important;border-radius:9px;box-shadow:0 1px 2px rgba(16,24,40,.035);color:#20252b}
+  .nexus-public-main .nexus-steps{border-color:#e1e5e9;border-radius:9px}.nexus-public-main .nexus-step{border-color:#e1e5e9}
+  .nexus-public-main .nexus-console{background:#fff;border-color:#e1e5e9;box-shadow:0 8px 28px rgba(16,24,40,.06);transform:none}
+  .nexus-public-main .nexus-console-head{border-color:#e6e9ec;color:#66717c}.nexus-public-main .nexus-console-brand strong{color:#20252b}
+  .nexus-public-main .nexus-gradient{background:linear-gradient(105deg,#20252b 15%,#9b8045 70%,#c5a969);-webkit-background-clip:text;background-clip:text}
+  .nexus-public-main .nexus-input{background:#fff;border-color:#d9dee4;color:#20252b;border-radius:7px}
+  .nexus-public-main .nexus-input:focus{background:#fff;border-color:#a98e53;box-shadow:0 0 0 3px rgba(214,189,131,.18)}
+  .nexus-public-main .nexus-btn-primary{background:#d6bd83;color:#171717;border:1px solid #cbb075;box-shadow:none;border-radius:7px}
+  .nexus-public-main .nexus-btn-secondary{background:#fff;color:#37414b;border:1px solid #d9dee4;border-radius:7px}
+  .nexus-public-main .nexus-contact-link{background:#fff;border-color:#e1e5e9;border-radius:8px}
+  body:has(.nexus-public-main) .nexus-footer{background:#fff;border-color:#e1e5e9}
+  body:has(.nexus-public-main) .nexus-footer-inner{color:#66717c}
+  body:has(.nexus-public-main) .nexus-footer .text-white{color:#20252b!important}
+  html.dark body:has(.nexus-public-main),html.dark body:has(.nexus-app-header),html.dark body:has(.nexus-admin-header){background:#0b0d0f!important;color:#f1f3f4!important}
+  html.dark body:has(.nexus-public-main):before,html.dark body:has(.nexus-app-header):before,html.dark body:has(.nexus-admin-header):before{display:none}
+  html.dark .nexus-public-header,html.dark .nexus-app-header,html.dark .nexus-admin-header{background:#111519;border-color:#252b30;color:#f1f3f4}
+  html.dark .nexus-public-header .nexus-brand-name,html.dark .nexus-app-header .nexus-brand-name,html.dark .nexus-admin-header .nexus-brand-name{color:#f1f3f4}
+  html.dark .nexus-public-main,html.dark .nexus-app-main,html.dark .nexus-admin-main{background:#0f1215;color:#f1f3f4}
+  html.dark .nexus-public-main .nexus-hero,html.dark .nexus-public-main .nexus-section{background:#0f1215;color:#f1f3f4}
+  html.dark .nexus-public-main h1,html.dark .nexus-public-main h2,html.dark .nexus-public-main h3,html.dark .nexus-public-main strong,html.dark .nexus-app-main h1,html.dark .nexus-app-main h2,html.dark .nexus-app-main h3,html.dark .nexus-app-main strong,html.dark .nexus-admin-main h1,html.dark .nexus-admin-main h2,html.dark .nexus-admin-main h3,html.dark .nexus-admin-main strong{color:#f1f3f4!important}
+  html.dark .nexus-public-main .text-zinc-500,html.dark .nexus-app-main .text-zinc-500,html.dark .nexus-admin-main .text-zinc-500{color:#a1aab3!important}
+  html.dark .nexus-public-main .text-white,html.dark .nexus-public-main .text-zinc-300,html.dark .nexus-app-main .text-white,html.dark .nexus-app-main .text-zinc-300,html.dark .nexus-admin-main .text-white,html.dark .nexus-admin-main .text-zinc-300{color:#f1f3f4!important}
+  html.dark .nexus-public-main .nexus-card,html.dark .nexus-public-main .nexus-card-flat,html.dark .nexus-public-main .nexus-feature,html.dark .nexus-public-main .nexus-price,html.dark .nexus-public-main .nexus-step,html.dark .nexus-public-main .nexus-cta,html.dark .nexus-app-main .nexus-card,html.dark .nexus-app-main .nexus-card-flat,html.dark .nexus-admin-main .nexus-card,html.dark .nexus-admin-main .nexus-card-flat{background:#15191d!important;border-color:#293138!important;color:#f1f3f4}
+  html.dark .nexus-public-main .nexus-input,html.dark .nexus-app-main .nexus-input,html.dark .nexus-admin-main .nexus-input{background:#101418;color:#f1f3f4;border-color:#343c44}
+  html.dark .nexus-public-main .nexus-console{background:#15191d;border-color:#293138}
+  html.dark .nexus-app-main .nexus-table td,html.dark .nexus-admin-main td{color:#d4dbe1;border-color:#293138}
+  html.dark body:has(.nexus-public-main) .nexus-footer,html.dark body:has(.nexus-app-header) .nexus-footer,html.dark body:has(.nexus-admin-header) .nexus-footer{background:#111519;border-color:#252b30}
+  html.dark body:has(.nexus-public-main) .nexus-footer-inner,html.dark body:has(.nexus-app-header) .nexus-footer-inner,html.dark body:has(.nexus-admin-header) .nexus-footer-inner{color:#a1aab3}
   @media(max-width:900px){.nexus-sidebar{background:#111519}.nexus-app-main,.nexus-admin-main{padding:22px 20px 32px}.nexus-app-main{width:auto}.nexus-admin-main{width:100%;margin:0}}
   @media(max-width:640px){.nexus-app-main,.nexus-admin-main{padding:18px 16px 28px}.nexus-app-main{width:auto}.nexus-stat{padding:14px}.nexus-stat-value{font-size:21px}}
 </style>
@@ -231,13 +270,13 @@ function headerHtml(mode) {
     nav = `<div class="nexus-nav-links"><a class="nexus-nav-link" onclick="goTo('features')">Features</a><a class="nexus-nav-link" onclick="goTo('pricing')">Pricing</a><a class="nexus-nav-link" onclick="goTo('faq')">FAQ</a><a class="nexus-nav-link" onclick="goTo('contact')">Contact</a></div>`;
     right = `${themeBtn}${token ? `<a class="nexus-btn-primary !py-2.5" href="#/dashboard">Open console</a>` : `<a class="nexus-btn-secondary !py-2.5" href="#/login">Log in</a><a class="nexus-btn-primary !py-2.5" href="#/signup">Start free</a>`}`;
   }
-  return `<header class="nexus-header${mode === 'app' ? ' nexus-app-header' : ''}${mode === 'admin' ? ' nexus-admin-header' : ''}"><div class="nexus-nav"><a href="#/" class="nexus-brand">${logo}<span class="nexus-brand-copy"><span class="nexus-brand-parent">ADEZ TECH</span><span class="nexus-brand-name">ADEZ NEXUS HOSTING</span></span></a>${nav}<div class="flex items-center gap-2">${right}</div></div></header>`;
+  return `<header class="nexus-header${mode === 'app' ? ' nexus-app-header' : ''}${mode === 'admin' ? ' nexus-admin-header' : ''}${mode === 'public' ? ' nexus-public-header' : ''}"><div class="nexus-nav"><a href="#/" class="nexus-brand">${logo}<span class="nexus-brand-copy"><span class="nexus-brand-parent">ADEZ TECH</span><span class="nexus-brand-name">ADEZ NEXUS HOSTING</span></span></a>${nav}<div class="flex items-center gap-2">${right}</div></div></header>`;
 }
 function footerHtml() {
   return `<footer class="nexus-footer"><div class="nexus-footer-inner"><div><div class="nexus-footer-brandline"><span class="text-white font-semibold">ADEZ NEXUS HOSTING</span><span class="text-zinc-500">Powered by ADEZ TECH · Nairobi, Kenya</span></div><div class="nexus-footer-support"><a href="${ADEZ_PHONE_HREF}"><i class="fas fa-phone mr-1"></i>${ADEZ_PHONE}</a><a href="${ADEZ_CHANNEL}" target="_blank" rel="noopener"><i class="fab fa-whatsapp mr-1"></i>WhatsApp channel</a><a href="${ADEZ_GROUP}" target="_blank" rel="noopener"><i class="fas fa-users mr-1"></i>Community group</a></div></div><div><div class="nexus-footer-status"><span class="nexus-footer-status-label">System status</span><span id="apiStatus">${statusHtml()}</span></div><div class="nexus-footer-links"><a href="#/billing">Billing</a><a href="#/admin">Admin</a><a href="#/settings">Settings</a></div></div></div></footer>`;
 }
 
-const publicShell = inner => { $('#root').innerHTML = `${headerHtml('public')}<main class="flex-1 fadein">${inner}</main>${footerHtml()}`; };
+const publicShell = inner => { $('#root').innerHTML = `${headerHtml('public')}<main class="flex-1 fadein nexus-public-main">${inner}</main>${footerHtml()}`; };
 function customerNav(path, q) {
   const serverView = q.get('view') === 'servers';
   return [
@@ -499,6 +538,27 @@ async function streamLogs(id, pre, onStatus) {
     await new Promise(r => setTimeout(r, 3000));
   }
 }
+async function copyProjectLogs() {
+  const pre = $('#logs'), text = pre?.innerText || pre?.textContent || '';
+  if (!text.trim()) return toast('There are no logs to copy yet.', true);
+  const legacyCopy = () => {
+    const field = document.createElement('textarea'); field.value = text; field.setAttribute('readonly', '');
+    field.style.position = 'fixed'; field.style.opacity = '0'; document.body.appendChild(field);
+    try { field.focus(); field.select(); if (!document.execCommand('copy')) throw new Error('Clipboard unavailable'); }
+    finally { field.remove(); }
+  };
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      let timeout;
+      try { await Promise.race([navigator.clipboard.writeText(text), new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Clipboard timed out')), 1200); })]); }
+      catch { legacyCopy(); }
+      finally { clearTimeout(timeout); }
+    } else {
+      legacyCopy();
+    }
+    toast('Logs copied to clipboard.');
+  } catch { toast('Could not copy logs. Select the output and copy it manually.', true); }
+}
 function projectHead(p) {
   const tabs = [['logs', 'Logs'], ['env', 'Environment'], ['settings', 'Settings']], tab = parseHash().q.get('tab') || 'logs';
   const visit = p.kind === 'service' && !p.exposeWeb ? '' : `<a class="${btn2}" href="${esc(p.url)}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i> Visit</a>`;
@@ -525,7 +585,7 @@ async function projectView() {
   appShell(`${projectHead(p)}<div id="tabbody"></div>`);
   const body = $('#tabbody');
   if (tab === 'logs') {
-    body.innerHTML = `<div class="flex items-center justify-between mb-2 text-xs text-zinc-500"><span><span class="pulse text-emerald-500">●</span> Live — build and runtime output</span></div><pre id="logs" class="logs bg-black text-zinc-300 text-xs leading-relaxed rounded-lg border border-zinc-800 p-4 h-[28rem] overflow-auto whitespace-pre-wrap break-words"></pre>`;
+    body.innerHTML = `<div class="flex items-center justify-between gap-3 mb-2 text-xs text-zinc-500"><span><span class="pulse text-emerald-500">●</span> Live — build and runtime output</span><button class="${btn2} !py-2 !px-3" type="button" id="copyLogs" onclick="copyProjectLogs()" title="Copy logs to clipboard" aria-label="Copy logs to clipboard"><i class="far fa-copy" aria-hidden="true"></i><span class="ml-1">Copy logs</span></button></div><pre id="logs" class="logs bg-black text-zinc-300 text-xs leading-relaxed rounded-lg border border-zinc-800 p-4 h-[28rem] overflow-auto whitespace-pre-wrap break-words"></pre>`;
     streamLogs(id, $('#logs'));
     pollT = setInterval(async () => { try { const np = await api('/projects/' + id); if (np.status !== curProject.status || np.url !== curProject.url) projectView(); } catch {} }, 3000);
   } else if (tab === 'env') {
