@@ -48,3 +48,7 @@ Add the selected transparent logo asset at `public/adez-nexus-hosting-logo.png`,
 **Wordmark & Logo:** use the supplied three-node Nexus mark as the scalable symbol; pair it with the exact ADEZ NEXUS HOSTING wordmark and a small ADEZ TECH parent-brand eyebrow.
 
 **Signature Brand Color:** electric blue `#1677FF`, paired with cyan `#00D5FF` for highlights.
+
+## Follow-up dashboard direction
+
+The user requested that the existing dashboard look like Render. Retain the existing single-page app, hash routes, backend contracts, and ADEZ NEXUS HOSTING wordmark while applying a Render-inspired operator-console layout: a compact charcoal workspace sidebar, a crisp light content canvas, white low-elevation panels, precise table separators, restrained status colors, and compact controls. Keep the ADEZ champagne-gold accent for primary actions and brand markers; do not copy Render marks or assets. Apply the shared treatment across customer and admin workspace views, preserve the mobile sidebar behavior, and leave public marketing/auth pages and all business logic unchanged.

@@ -8,6 +8,8 @@
 - [x] **Validate the redesign.** Server, runner, and extracted frontend JavaScript syntax checks pass; the homepage, `/api/health`, and `/manus-routes.json` smoke tests return successfully. The runner restart conditional was corrected as a pre-existing syntax issue.
 - [x] **Implement bot template management and marketplace.** Bot templates and deployments persist through the existing database layer; admins can inspect public GitHub repositories, detect safe variable names from recognized example files, save drafts, publish/unpublish templates, and customers can browse, configure, and deploy ownership-scoped bot runtimes through the existing deployment engine.
 
+- [x] **Restyle the complete workspace as a Render-inspired hosting console.** Keep ADEZ NEXUS HOSTING branding and the existing charcoal/champagne accent; preserve all existing routes, API calls, and behavior. Use a compact dark workspace sidebar, clean light content area, low-elevation panels, crisp tables, consistent forms and status states, and responsive mobile navigation across customer and admin dashboard pages. Do not copy Render's logo or brand assets.
+
 ## Deployment caveat
 
 The worker configuration retains the existing technical identifiers (`mtaanihost-sites` and `mtaanihost.dev`) to avoid changing production infrastructure as part of a branding redesign. Confirm those values are still the intended production resources before deploying to a new Cloudflare account.
