@@ -1,4 +1,4 @@
-# ADEZ NEXUS HOSTING platform implementation plan
+# NEXUS HOST platform implementation plan
 
 ## Implementation approach
 
@@ -19,7 +19,7 @@ Add a permanent first-owner model without assigning privilege from any submitted
 
 ## Design direction
 
-Retain the approved Render-inspired compact workspace and ADEZ NEXUS HOSTING brand, expanding its shared design tokens into eight coherent, accessible themes. Keep controls readable with contrast-aware text/surface tokens and visible keyboard focus; use responsive preview cards and avoid theme-specific layout fragmentation.
+Retain the approved Render-inspired compact workspace and NEXUS HOST brand, expanding its shared design tokens into eight coherent, accessible themes. Keep controls readable with contrast-aware text/surface tokens and visible keyboard focus; use responsive preview cards and avoid theme-specific layout fragmentation.
 
 ### Theme set
 

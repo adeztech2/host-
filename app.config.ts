@@ -1,3 +1,3 @@
 export default {
-  logoUrl: "https://raw.githubusercontent.com/adeztech2/myproject/main/public/adez-nexus-hosting-logo.png"
+  logoUrl: "https://raw.githubusercontent.com/adeztech2/host-/main/public/adez-tech-logo.png"
 };
