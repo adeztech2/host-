@@ -27,6 +27,7 @@
 </script>
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<script src="https://unpkg.com/lucide@latest"></script>
 <style>
   :root{--nexus-bg:#050B18;--nexus-card:#101C32;--nexus-card-a:#0A1730;--nexus-card-b:#122544;--nexus-mint:#00D5FF;--nexus-green:#1677FF;--nexus-text:#F5F8FF;--nexus-muted:#91A4C2;--nexus-border:#203451;--nexus-danger:#FB7185;--nexus-shadow:0 22px 70px rgba(0,0,0,.34)}
   *{box-sizing:border-box}
@@ -293,6 +294,32 @@ html,body,body.bg-white{background:#000!important;color:#fff!important}body:befo
 @media(max-width:900px){.github-quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.github-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.github-dashboard-grid{grid-template-columns:1fr}.github-dashboard-intro{gap:16px}}
 @media(max-width:600px){.github-dashboard-intro{display:block}.github-account-chip{width:max-content;margin-top:14px}.github-dashboard-intro h1{font-size:26px}.github-dashboard-intro p{font-size:12px;line-height:1.55}.github-command-bar{min-height:44px}.github-quick-actions{gap:8px}.github-action-primary,.github-action-card{min-height:64px;padding:10px;gap:8px}.github-action-primary b,.github-action-card b{font-size:11px}.github-action-primary small,.github-action-card small{font-size:9px}.github-stat-card{padding:12px}.github-stat-card b{font-size:20px}.github-panel-head{padding:14px}.github-project-row,.github-deployment-row,.github-address-row{padding:12px 13px}.github-project-side{gap:5px}.github-project-side .inline-flex{font-size:10px}.github-address-panel{margin-bottom:18px}}
 </style>
+<style id="nexus-sidebar-redesign">
+  /* Authenticated navigation: reference-inspired spacing and surfaces using the existing ADEZ theme variables. */
+  html[data-theme] .nexus-sidebar{width:252px!important;top:64px!important;padding:18px 14px 16px!important;background:var(--surface-raised,#101116)!important;border-right:1px solid var(--line,#252630)!important;color:var(--ink,#f1f0f6)!important;box-shadow:16px 0 34px rgba(0,0,0,.18)!important}
+  html[data-theme] .nexus-sidebar-brand{display:flex;align-items:center;gap:11px;min-height:76px;padding:4px 8px 17px!important;margin:0 0 13px!important;border-bottom:1px solid var(--line,#252630)!important}
+  html[data-theme] .nexus-sidebar-logo-full{width:54px;height:54px;object-fit:contain;flex:0 0 54px}
+  html[data-theme] .nexus-sidebar-brand-copy{gap:4px}
+  html[data-theme] .nexus-sidebar-brand-copy small{font-size:9px;letter-spacing:.16em;color:var(--subtle,#98a1af)!important}
+  html[data-theme] .nexus-sidebar-brand-copy strong{font-size:12px;letter-spacing:.06em;color:var(--ink,#f1f0f6)!important}
+  html[data-theme] .nexus-sidebar-label{padding:12px 10px 7px!important;margin:0!important;color:var(--subtle,#737582)!important;font-size:10px!important;letter-spacing:.14em!important;font-weight:700}
+  html[data-theme] .side-group{margin:0 0 4px!important}
+  html[data-theme] .nexus-sidebar-link{min-height:40px;height:40px;padding:0 11px!important;margin:2px 0;border-radius:9px!important;color:var(--subtle,#a9b1bf)!important;font-size:13px!important;gap:12px!important;border:1px solid transparent;transition:background .18s ease,color .18s ease,border-color .18s ease,transform .18s ease}
+  html[data-theme] .nexus-sidebar-link svg{width:17px;height:17px;stroke-width:1.8;flex:0 0 17px;color:var(--subtle,#aeb7c5)}
+  html[data-theme] .nexus-sidebar-link:hover{background:var(--surface-soft,#171b23)!important;color:var(--ink,#f1f0f6)!important;border-color:var(--line,#252c38)!important;transform:translateX(1px)}
+  html[data-theme] .nexus-sidebar-link:hover svg{color:var(--ink,#f1f0f6)}
+  html[data-theme] .nexus-sidebar-link.active{background:color-mix(in srgb,var(--user-accent,#fff) 16%,var(--surface-raised,#101116))!important;color:var(--ink,#f1f0f6)!important;border-color:color-mix(in srgb,var(--user-accent,#fff) 32%,var(--line,#252630))!important;box-shadow:0 7px 18px var(--glow,rgba(0,0,0,.18))!important}
+  html[data-theme] .nexus-sidebar-link.active svg{color:var(--user-accent,#fff)!important}
+  html[data-theme] .nexus-sidebar-link:focus-visible{outline:2px solid var(--user-accent,#fff)!important;outline-offset:2px}
+  html[data-theme] .nexus-sidebar-storage{margin-top:auto;padding:14px 8px 0;border-top:1px solid var(--line,#252630)}
+  html[data-theme] .nexus-sidebar-storage .storage-head{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;color:var(--subtle,#9da7b6);font-size:11px}
+  html[data-theme] .nexus-sidebar-storage .storage-head strong{color:var(--ink,#f1f0f6);font-weight:600}
+  html[data-theme] .nexus-sidebar-storage .storage-track{height:5px;overflow:hidden;border-radius:999px;background:var(--surface-soft,#252b35)}
+  html[data-theme] .nexus-sidebar-storage .storage-fill{height:100%;border-radius:inherit;background:var(--user-accent,#fff);transition:width .25s ease}
+  html[data-theme] .nexus-sidebar-storage .storage-fill.is-warning,.nexus-sidebar-storage .storage-fill.is-danger{background:var(--user-accent,#fff)}
+  .nexus-app-layout{margin-left:252px!important}.nexus-footer{margin-left:252px!important}
+  @media(max-width:850px){html[data-theme] .nexus-sidebar{top:0!important;width:min(292px,86vw)!important;padding-top:20px!important}.nexus-app-layout,.nexus-footer{margin-left:0!important}}
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
 <div id="root" class="flex flex-col flex-1 min-h-screen"></div>
@@ -379,7 +406,8 @@ function stopAll() { clearInterval(pollT); if (logCtl) { logCtl.abort(); logCtl 
 function storageBar() {
   if (!me) return '';
   const u = me.storage.usedBytes, q = me.storage.quotaBytes, pct = Math.min(100, q ? (u / q) * 100 : 100);
-  return `<div class="text-xs text-zinc-500 min-w-[180px]"><div class="flex justify-between mb-1"><span>Storage</span><span>${fmtB(u)} / ${fmtB(q)}</span></div><div class="h-1.5 rounded bg-zinc-200 dark:bg-zinc-800 overflow-hidden"><div class="h-full ${pct > 90 ? 'bg-red-500' : 'bg-emerald-500'}" style="width:${pct}%"></div></div></div>`;
+  const severity = pct > 90 ? 'is-danger' : pct > 75 ? 'is-warning' : '';
+  return `<div class="nexus-sidebar-storage" aria-label="Storage usage"><div class="storage-head"><strong>Storage</strong><span>${fmtB(u)} / ${fmtB(q)}</span></div><div class="storage-track"><div class="storage-fill ${severity}" style="width:${pct}%"></div></div></div>`;
 }
 function headerHtml(mode) {
   const themeBtn = `<button onclick="toggleTheme()" title="Switch theme" aria-label="Switch theme" class="nexus-btn-secondary !p-2.5"><i class="fas fa-adjust"></i></button>`;
@@ -427,7 +455,7 @@ function sidebarHtml(path, q) {
   const nav = customerNav(path, q);
   return `<aside id="appSidebar" class="nexus-sidebar" aria-label="Customer navigation"><div class="nexus-sidebar-brand">${logo}<span class="nexus-sidebar-brand-copy"><small>ADEZ TECH</small><strong>ADEZ NEXUS HOST</strong></span></div><div class="nexus-sidebar-label">Workspace</div>${nav.slice(0, 7).map(([href, icon, label, active]) => `<a class="nexus-sidebar-link ${active ? 'active' : ''}" href="${href}" onclick="closeSidebar()"><i class="fas fa-${icon}"></i><span>${label}</span></a>`).join('')}<div class="nexus-sidebar-label mt-5">Support</div>${nav.slice(7).map(([href, icon, label, active]) => `<a class="nexus-sidebar-link ${active ? 'active' : ''}" href="${href}" onclick="closeSidebar()"><i class="fas fa-${icon}"></i><span>${label}</span></a>`).join('')}<a class="nexus-sidebar-link" href="${ADEZ_CHANNEL}" target="_blank" rel="noopener" onclick="closeSidebar()"><i class="fab fa-whatsapp"></i><span>WhatsApp channel</span></a><div class="mt-auto pt-5">${storageBar()}</div></aside>`;
 }
-const appShell = inner => { closeSidebar(); const parsed = parseHash(), path = parsed.parts[0] || 'dashboard', q = parsed.q; $('#root').innerHTML = `${headerHtml('app')}<div class="nexus-sidebar-backdrop" id="sidebarBackdrop" onclick="closeSidebar()"></div>${sidebarHtml(path, q)}<div class="nexus-app-layout"><main class="nexus-app-main flex-1 fadein nexus-shell"><div class="nexus-page">${inner}</div></main></div>`; };
+  const appShell = inner => { closeSidebar(); const parsed = parseHash(), path = parsed.parts[0] || 'dashboard', q = parsed.q; $('#root').innerHTML = `${headerHtml('app')}<div class="nexus-sidebar-backdrop" id="sidebarBackdrop" onclick="closeSidebar()"></div>${sidebarHtml(path, q)}<div class="nexus-app-layout"><main class="nexus-app-main flex-1 fadein nexus-shell"><div class="nexus-page">${inner}</div></main></div>`; if (window.lucide) window.lucide.createIcons(); };
 const adminShell = inner => { $('#root').innerHTML = `${headerHtml('admin')}<main class="flex-1 fadein nexus-shell nexus-admin-main"><div class="nexus-page">${inner}</div></main>`; };
 function toggleSidebar(e) { e?.stopPropagation(); const side = $('#appSidebar'), backdrop = $('#sidebarBackdrop'), button = $('#sidebarToggle'); if (!side) return; const open = !side.classList.contains('open'); side.classList.toggle('open', open); backdrop?.classList.toggle('open', open); document.body.classList.toggle('sidebar-open', open); button?.setAttribute('aria-expanded', String(open)); }
 function closeSidebar() { $('#appSidebar')?.classList.remove('open'); $('#sidebarBackdrop')?.classList.remove('open'); document.body.classList.remove('sidebar-open'); $('#sidebarToggle')?.setAttribute('aria-expanded', 'false'); }
@@ -834,8 +862,34 @@ function headerHtml(mode) {
   const pop=(id,title,body)=>`<div class="nexus-popover hidden" id="${id}" role="dialog" aria-label="${title}">${body}</div>`;
   return `<header class="nexus-header nexus-app-header nexus-console-top"><button class="nexus-sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar(event)" aria-label="Open navigation" aria-controls="appSidebar"><i class="fas fa-bars"></i></button><a href="#/dashboard" class="nexus-brand">${logo}<span class="nexus-brand-copy"><span class="nexus-brand-parent">ADEZ TECH</span><span class="nexus-brand-name">ADEZ NEXUS HOST</span></span></a><div class="nexus-top-actions"><div class="nexus-pop-wrap"><button class="nexus-top-btn workspace-trigger" onclick="toggleConsolePop(event,'workspacePop')"><i class="fas fa-layer-group"></i><span>Account</span><i class="fas fa-chevron-down"></i></button>${pop('workspacePop','Workspace',`<div class="pop-heading">${esc(me?.displayName||me?.email||'Account')}</div><div class="pop-meta">Account scope · ${esc(me?.status||'Account')} · KES ${esc(me?.price||'—')}/month</div><a href="#/billing" class="pop-link"><i class="fas fa-credit-card"></i> Billing</a><a href="#/settings" class="pop-link"><i class="fas fa-gear"></i> Workspace settings</a>`)}</div><label class="nexus-global-search"><i class="fas fa-search" onclick="toggleMobileSearch(event)" role="button" aria-label="Open service search"></i><input id="consoleSearch" type="search" placeholder="Search services…" aria-label="Search services" oninput="filterInventory(this.value)"><kbd>/</kbd></label><div class="nexus-pop-wrap"><button class="nexus-top-btn create-trigger" aria-label="Create" onclick="toggleConsolePop(event,'createPop')"><i class="fas fa-plus"></i><span>Create</span></button>${pop('createPop','Create',`<div class="pop-heading">Create new</div><a href="#/new" class="pop-link"><i class="fas fa-globe"></i><span><b>Static Website</b><small>Deploy a repository</small></span></a><a href="#/new" class="pop-link"><i class="fas fa-window-maximize"></i><span><b>Web Service</b><small>Node, Express and supported web apps</small></span></a><a href="#/marketplace" class="pop-link"><i class="fas fa-robot"></i><span><b>WhatsApp Bot</b><small>Deploy a supported bot template</small></span></a><a href="#/marketplace" class="pop-link"><i class="fas fa-layer-group"></i><span><b>Bot Template</b><small>Browse supported templates</small></span></a><a href="#/new" class="pop-link"><i class="fas fa-folder-plus"></i><span><b>Project</b><small>Start a website or service</small></span></a>`)}</div><div class="nexus-pop-wrap"><button class="nexus-avatar" aria-label="Account menu" onclick="toggleConsolePop(event,'profilePop')">${esc(initials)}</button>${pop('profilePop','Account',`<div class="pop-heading">${esc(nm)}</div><div class="pop-meta">${esc(me?.email||'')}</div><a href="#/settings?tab=profile" class="pop-link"><i class="fas fa-user"></i> Account settings</a><a href="#/settings?tab=theme" class="pop-link"><i class="fas fa-palette"></i> Appearance</a><div class="pop-note">Invite a friend is not available yet.</div><button class="pop-link pop-logout" onclick="logout()"> <i class="fas fa-arrow-right-from-bracket"></i> Sign out</button>`)}</div></div></header>`;
 }
-function customerNav(path,q){const items=[['Workspace',[['#/dashboard','gauge','Overview',path==='dashboard'],['#/new','globe','Websites & services',['new','project'].includes(path)],['#/my-bots','robot','Bots',path==='my-bots'],['#/marketplace','layer-group','Bot templates',path==='marketplace'||path==='deploy']]],['Integrations',[['#/new','code-branch','GitHub repositories',path==='new'],]],['Networking',[['#/dashboard?view=servers','server','Servers',path==='dashboard'&&q.get('view')==='servers'],]],['Account',[['#/billing','wallet','Billing',path==='billing'],['#/settings?tab=profile','user','Profile',path==='settings'&&q.get('tab')==='profile'],['#/settings?tab=theme','palette','Appearance',path==='settings'&&q.get('tab')==='theme'],['#/settings','gear','Settings',path==='settings'&&q.get('tab')!=='profile'&&q.get('tab')!=='theme'],['tel:+254111783552','headset','Support',false],[ADEZ_CHANNEL,'whatsapp','WhatsApp channel',false],[ADEZ_GROUP,'users','Community group',false],...(me?.role==='owner'||me?.role==='admin'?[['/admin','user-shield','Admin console',path==='admin']]:[])]]];return items;}
-function sidebarHtml(path,q){return `<aside id="appSidebar" class="nexus-sidebar" aria-label="Customer navigation"><div class="nexus-sidebar-brand">${logo}<span class="nexus-sidebar-brand-copy"><small>ADEZ TECH</small><strong>ADEZ NEXUS HOST</strong></span></div>${customerNav(path,q).map(([group,items])=>`<section class="side-group"><div class="nexus-sidebar-label">${group}</div>${items.map(([href,icon,label,active])=>{const disabled=href==='disabled';return `<a class="nexus-sidebar-link ${active?'active':''} ${disabled?'nav-disabled':''}" href="${disabled?'#':href}" ${disabled?'aria-disabled="true" title="Not supported by the current backend"':href.startsWith('https:')?'target="_blank" rel="noopener" onclick="closeSidebar()"':'onclick="closeSidebar()"'} ${disabled?'onclick="event.preventDefault();return false"':''}><i class="fas fa-${icon}"></i><span>${label}${disabled?'<small class="nav-unavailable-note">Not available</small>':''}</span></a>`}).join('')}</section>`).join('')}<div class="side-spacer"></div>${storageBar()}</aside>`;}
+  function customerNav(path,q){
+    const items=[
+      ['WORKSPACE',[
+        ['#/dashboard','layout-dashboard','Overview',path==='dashboard'&&q.get('view')!=='servers'],
+        ['#/new','globe-2','Websites & Services',['new','project'].includes(path)],
+        ['#/my-bots','bot','Bots',path==='my-bots'],
+        ['#/marketplace','layers-3','Bot Templates',path==='marketplace'||path==='deploy']
+      ]],
+      ['INTEGRATIONS',[
+        ['#/new','github','GitHub Repositories',false]
+      ]],
+      ['NETWORKING',[
+        ['#/dashboard?view=servers','server','Servers',path==='dashboard'&&q.get('view')==='servers']
+      ]],
+      ['ACCOUNT',[
+        ['#/billing','wallet-cards','Billing',path==='billing'],
+        ['#/settings?tab=profile','user-round','Profile',path==='settings'&&q.get('tab')==='profile'],
+        ['#/settings?tab=theme','palette','Appearance',path==='settings'&&q.get('tab')==='theme'],
+        ['#/settings','settings-2','Settings',path==='settings'&&q.get('tab')!=='profile'&&q.get('tab')!=='theme'],
+        ['tel:+254111783552','life-buoy','Support',false],
+        [ADEZ_CHANNEL,'message-circle','WhatsApp Channel',false],
+        [ADEZ_GROUP,'users-round','Community Group',false],
+        ...(me?.role==='owner'||me?.role==='admin'?[['/admin','shield-check','Admin Console',path==='admin']]:[])
+      ]]
+    ];
+    return items;
+  }
+  function sidebarHtml(path,q){return `<aside id="appSidebar" class="nexus-sidebar" aria-label="Customer navigation"><div class="nexus-sidebar-brand"><img class="nexus-sidebar-logo-full" src="/adez-tech-logo.png" alt="ADEZ TECH official logo"><span class="nexus-sidebar-brand-copy"><small>ADEZ TECH</small><strong>ADEZ NEXUS HOST</strong></span></div>${customerNav(path,q).map(([group,items])=>`<section class="side-group"><div class="nexus-sidebar-label">${group}</div>${items.map(([href,icon,label,active])=>`<a class="nexus-sidebar-link ${active?'active':''}" href="${href}" ${href.startsWith('https:')?'target="_blank" rel="noopener"':''} onclick="closeSidebar()"><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span></a>`).join('')}</section>`).join('')}<div class="side-spacer"></div>${storageBar()}</aside>`;}
 function toggleConsolePop(e,id){e.stopPropagation();const p=$('#'+id);const was=p?.classList.contains('hidden');document.querySelectorAll('.nexus-popover').forEach(x=>x.classList.add('hidden'));if(was)p?.classList.remove('hidden');}
 function toggleMobileSearch(e){if(innerWidth>850)return;e.stopPropagation();const f=e.currentTarget.closest('.nexus-global-search');f.classList.toggle('open');if(f.classList.contains('open'))setTimeout(()=>$('#consoleSearch')?.focus(),0);}
 document.addEventListener('click',e=>{if(!e.target.closest('.nexus-pop-wrap'))document.querySelectorAll('.nexus-popover').forEach(x=>x.classList.add('hidden'));});
