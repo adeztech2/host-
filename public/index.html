@@ -321,6 +321,12 @@ html,body,body.bg-white{background:#000!important;color:#fff!important}body:befo
   html[data-theme] .nexus-status-icon{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line,#252630);border-radius:9px;background:var(--surface-soft,#171b23);color:var(--user-accent,#fff);flex:0 0 30px}
   html[data-theme] .nexus-account-status small{font-size:11px}
   @media(max-width:600px){html[data-theme] .nexus-account-status>div:last-child{width:100%;justify-content:space-between;flex-wrap:wrap}}
+  .nexus-stats-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;padding-top:0!important;padding-bottom:34px!important}
+  .nexus-stat-item{padding:22px 20px;border:1px solid var(--line,#303030);background:var(--surface-raised,#0d0d0d);text-align:center}
+  .nexus-stat-item:first-child{border-radius:12px 0 0 12px}.nexus-stat-item:last-child{border-radius:0 12px 12px 0}
+  .nexus-stat-item b{display:block;font-size:28px;letter-spacing:-.04em;color:var(--ink,#fff)}
+  .nexus-stat-item span{display:block;margin-top:5px;color:var(--subtle,#a3a3a3);font-size:11px}
+  @media(max-width:600px){.nexus-stats-strip{grid-template-columns:1fr;gap:8px;padding-bottom:24px!important}.nexus-stat-item,.nexus-stat-item:first-child,.nexus-stat-item:last-child{border-radius:10px;padding:16px}.nexus-stat-item b{font-size:24px}}
   .nexus-app-layout{margin-left:252px!important}.nexus-footer{margin-left:252px!important}
   @media(max-width:850px){html[data-theme] .nexus-sidebar{top:0!important;width:min(292px,86vw)!important;padding-top:20px!important}.nexus-app-layout,.nexus-footer{margin-left:0!important}}
 </style>
@@ -470,12 +476,12 @@ document.addEventListener('click', e => { const m = $('#menu'); if (m && !e.targ
 function landing() {
   const P = cfg.price, T = cfg.trialDays, S = cfg.storageGB;
   const feats = [
-    ['fab fa-github', 'GitHub to live URL', 'Connect once, choose a repository, and move from commit to production without touching a server.'],
-    ['fas fa-bolt', 'Build intelligence', 'ADEZ NEXUS HOST reads your project and suggests the right install, build, and start commands.'],
-    ['fas fa-wave-square', 'Live deployment telemetry', 'Follow every build and runtime event in a focused operator stream, right where you work.'],
-    ['fas fa-sliders', 'Environment controls', 'Keep configuration close to each project while values stay hidden and protected.'],
-    ['fas fa-globe', 'Instant project addresses', `Every deployment gets a live address on your ${domain()} infrastructure.`],
-    ['fas fa-mobile-screen-button', 'Local-first billing', `Keep sites online with simple KES ${P}/month billing through M-Pesa or card.`]
+    ['fas fa-globe', 'Websites', 'Deploy static websites from GitHub or a public repository URL and receive a live project address.'],
+    ['fas fa-window-maximize', 'Web applications', 'Run supported Node.js and Express applications with configurable build and start commands.'],
+    ['fas fa-robot', 'WhatsApp bots', 'Browse supported bot templates, configure required variables, and manage deployments from one console.'],
+    ['fab fa-github', 'GitHub deployments', 'Connect once, choose a repository, and move from commit to production without touching a server.'],
+    ['fas fa-terminal', 'Live build logs', 'Follow deployment output and runtime events in a focused operator stream as your project goes live.'],
+    ['fas fa-credit-card', 'M-Pesa billing', `Keep services online with simple KES ${P}/month billing through M-Pesa or card.`]
   ];
   const faqs = [
     ['What can I deploy?', 'Static websites, Vite, React, Vue, Astro, Node.js web apps, Express services, and supported bots from a GitHub repository.'],
@@ -486,15 +492,16 @@ function landing() {
   ];
   publicShell(`
   <section class="nexus-hero"><div class="absolute inset-0 grid-bg opacity-70"></div><div class="nexus-hero-grid">
-    <div class="nexus-hero-copy"><div class="nexus-kicker"><span class="inline-block h-2 w-2 rounded-full bg-emerald-400 mr-2"></span> ADEZ TECH / INFRASTRUCTURE PLATFORM</div>
-      <h1 class="nexus-heading">Ship without the <span class="nexus-gradient">server room.</span></h1>
-      <p>ADEZ NEXUS HOST is the clean path from GitHub to a reliable live URL. Deploy websites, web apps, and services with the confidence of a real operations console.</p>
-      <div class="nexus-hero-actions"><a href="#/signup" class="${btn} !px-6 !py-3"><i class="fas fa-arrow-up-right-from-square"></i> Deploy your first project</a><a href="#/signup" class="${btn2} !px-6 !py-3"><i class="fab fa-github"></i> Start from GitHub</a></div>
-      <div class="nexus-proof-row"><span><i class="fas fa-check-circle"></i> ${esc(T)} days free</span><span><i class="fas fa-check-circle"></i> No card required</span><span><i class="fas fa-check-circle"></i> Pay with M-Pesa</span></div>
+    <div class="nexus-hero-copy"><div class="nexus-kicker"><span class="inline-block h-2 w-2 rounded-full bg-emerald-400 mr-2"></span> ADEZ TECH · MADE IN KENYA · ${esc(T)} DAYS FREE · KES ${esc(P)}/MONTH</div>
+      <h1 class="nexus-heading">Push to GitHub.<br><span class="nexus-gradient">Go live in minutes.</span></h1>
+      <p>Host websites, web apps, and supported WhatsApp bots. Watch every build line by line, get your own live link, and pay simply with M-Pesa.</p>
+      <div class="nexus-hero-actions"><a href="#/signup" class="${btn} !px-6 !py-3"><i class="fas fa-rocket"></i> Start for free</a><a href="#/new" class="${btn2} !px-6 !py-3"><i class="fab fa-github"></i> Import from GitHub</a></div>
+      <div class="nexus-proof-row"><span><i class="fas fa-check-circle"></i> No card needed</span><span><i class="fas fa-check-circle"></i> Nothing deleted after trial</span></div>
     </div>
     <div class="nexus-hero-console"><div class="nexus-console"><div class="nexus-console-head"><span>adez-nexus / production</span><span class="text-emerald-300"><i class="fas fa-circle text-[7px] mr-1"></i> operational</span></div><div class="nexus-console-body"><div class="nexus-console-brand">${logo}<div><strong>ADEZ NEXUS HOST</strong><small>Deployment control plane</small></div></div><div class="nexus-terminal"><div><span class="prompt">$</span> nexus deploy --from github</div><div><span class="prompt">›</span> Resolving repository and build plan</div><div><span class="prompt">›</span> Installing dependencies</div><div><span class="ok">✓</span> Deployment ready</div><div><span class="url">↗</span> https://your-project.${esc(domain())}</div></div><div class="nexus-health"><span><i class="fas fa-shield-halved text-emerald-300 mr-2"></i> All systems normal</span><b>99.99% ready</b></div></div></div></div>
   </div></section>
-  <section id="features" class="nexus-section"><div class="nexus-section-head"><div class="nexus-kicker">A clearer way to ship</div><h2>Infrastructure that stays out of your way.</h2><p>Everything you need to turn a repository into a dependable online presence, without burying the product under infrastructure work.</p></div><div class="nexus-grid-3">${feats.map(f => `<div class="nexus-card nexus-feature lift"><div class="nexus-icon"><i class="${f[0]}"></i></div><h3>${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></section>
+  <section class="nexus-section nexus-stats-strip"><div class="nexus-stat-item"><b>${esc(T)} days</b><span>Free trial</span></div><div class="nexus-stat-item"><b>${esc(S)} GB</b><span>Account storage</span></div><div class="nexus-stat-item"><b>24/7</b><span>Projects online</span></div></section>
+  <section id="features" class="nexus-section"><div class="nexus-section-head"><div class="nexus-kicker">What you can host</div><h2>A clearer way to ship.</h2><p>Everything you need to turn a repository into a dependable online presence, without burying the product under infrastructure work.</p></div><div class="nexus-grid-3">${feats.map(f => `<div class="nexus-card nexus-feature lift"><div class="nexus-icon"><i class="${f[0]}"></i></div><h3>${f[1]}</h3><p>${f[2]}</p></div>`).join('')}</div></section>
   <section class="nexus-section pt-0"><div class="nexus-section-head"><div class="nexus-kicker">The launch sequence</div><h2>From commit to confident.</h2></div><div class="nexus-steps">${[['01','Connect GitHub','Authorize once, then keep your repository workflow exactly as it is.'],['02','Shape the runtime','Review the detected framework, environment, and launch settings.'],['03','Go live','Watch the stream, open your URL, and keep iterating.']].map(s => `<div class="nexus-step"><div class="nexus-step-no">${s[0]}</div><h3>${s[1]}</h3><p>${s[2]}</p></div>`).join('')}</div></section>
   <section id="pricing" class="nexus-section pt-0"><div class="nexus-section-head"><div class="nexus-kicker">Transparent by design</div><h2>Start free. Scale simply.</h2><p>A focused plan for builders who want a premium launchpad without surprise infrastructure bills.</p></div><div class="nexus-pricing"><div class="nexus-card nexus-price"><div class="nexus-kicker">Launch</div><div class="nexus-price-value">KES 0</div><p class="text-sm text-zinc-500">for ${esc(T)} days</p><ul><li>Deploy websites and services</li><li>${esc(S)} GB account storage</li><li>No card needed</li></ul><a href="#/signup" class="${btn2} w-full mt-7 !py-3">Start the free trial</a></div><div class="nexus-card nexus-price featured"><div class="flex items-center justify-between"><div class="nexus-kicker">Operate</div><span class="text-[10px] uppercase tracking-[.18em] rounded-full border border-emerald-300/40 px-2 py-1 text-emerald-200">Popular</span></div><div class="nexus-price-value nexus-gradient">KES ${esc(P)}</div><p class="text-sm text-zinc-500">per month</p><ul><li>Projects online 24/7</li><li>${esc(S)} GB account storage</li><li>M-Pesa or card billing</li><li>Automatic reactivation</li></ul><a href="#/signup" class="${btn} w-full mt-7 !py-3">Open your console</a></div></div></section>
   <section id="faq" class="nexus-section pt-0"><div class="nexus-section-head"><div class="nexus-kicker">Field notes</div><h2>Questions, answered.</h2></div><div class="space-y-3">${faqs.map(f => `<details class="nexus-card p-5"><summary class="cursor-pointer list-none flex justify-between items-center gap-4 font-semibold">${f[0]}<span class="text-emerald-300 text-xl transition group-open:rotate-45">+</span></summary><p class="mt-3 text-sm text-zinc-500 leading-relaxed max-w-3xl">${f[1]}</p></details>`).join('')}</div></section>
