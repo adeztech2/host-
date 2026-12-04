@@ -2,6 +2,9 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const AdmZip = require('adm-zip');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
@@ -25,6 +28,7 @@ const MAX_PROJECTS = Number(process.env.MAX_PROJECTS || 10);
 const RESERVED = ['www', 'app', 'api', 'admin', 'mail', 'static', 's', 'dashboard', 'login', 'status'];
 const RESERVED_ENV = ['PORT', 'PATH', 'HOME'];
 const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
+const execFileAsync = promisify(execFile);
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const bad = msg => new HttpError(400, msg);
@@ -84,6 +88,34 @@ async function ghApi(token, p) {
   const r = await fetch('https://api.github.com' + p, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ADEZ NEXUS HOST', 'X-GitHub-Api-Version': '2022-11-28', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
   let json = null; try { json = await r.json(); } catch {}
   return { ok: r.ok, status: r.status, json, headers: r.headers };
+}
+const ghRateLimited = r => r.status === 403 && r.headers && r.headers.get('x-ratelimit-remaining') === '0';
+async function inspectRepositoryWithGit(repo, requestedBranch, token) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-git-detect-'));
+  const dest = path.join(root, 'repo');
+  const plain = `https://github.com/${repo}.git`;
+  const url = token ? plain.replace('https://', `https://x-access-token:${token}@`) : plain;
+  const cleanup = () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch {} };
+  try {
+    let branch = String(requestedBranch || '').trim();
+    if (!branch) {
+      const { stdout } = await execFileAsync('git', ['ls-remote', '--symref', url, 'HEAD'], { timeout: 30000, maxBuffer: 200000 });
+      branch = stdout.match(/ref:\s+refs\/heads\/([^\s]+)\s+HEAD/)?.[1] || '';
+    }
+    const args = ['clone', '--depth', '1'];
+    if (branch) args.push('--branch', branch);
+    args.push(url, dest);
+    await execFileAsync('git', args, { timeout: 120000, maxBuffer: 200000 });
+    const names = fs.readdirSync(dest);
+    let pkg = null;
+    const pkgPath = path.join(dest, 'package.json');
+    if (fs.existsSync(pkgPath)) { try { pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')); } catch {} }
+    const actualBranch = branch || 'default';
+    return { repo, branch: actualBranch, private: !!token, ...E.detectConfig(pkg, names) };
+  } catch (e) {
+    const detail = String(e.stderr || e.message || '').trim().split(/\r?\n/).slice(-1)[0];
+    throw new HttpError(502, detail || 'Could not read the repository with Git. Check the repository name, branch, and GitHub access.');
+  } finally { cleanup(); }
 }
 const AUTO_DEPLOY_INTERVAL_MS = Math.max(60000, Number(process.env.AUTO_DEPLOY_INTERVAL_MS || 300000));
 const AUTO_DEPLOY_MAX_CHECKS = Math.max(1, Number(process.env.AUTO_DEPLOY_MAX_CHECKS || 50));
@@ -312,6 +344,7 @@ app.get('/api/github/detect', auth, async (req, res) => {
   if (!REPO_RE.test(repo)) throw bad('Use the format owner/repository');
   const token = tokenOf(req.user), enc = encodeURIComponent;
   const info = await ghApi(token, `/repos/${repo}`);
+  if (ghRateLimited(info)) return res.json(await inspectRepositoryWithGit(repo, req.query.branch, token));
   if (info.status === 404) return res.status(404).json({ error: 'Repository not found. If it is private, connect GitHub first.', needConnect: !token });
   if (!info.ok) throw ghFailure(info, 'Could not read the GitHub repository');
   const branch = String(req.query.branch || '').trim() || info.json.default_branch;
