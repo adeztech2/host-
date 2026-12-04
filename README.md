@@ -1,6 +1,6 @@
-# NEXUS HOST
+# ADEZ NEXUS HOST
 
-NEXUS HOST is a Node.js hosting platform for managing user accounts, hosted projects, deployments, storage, billing, and custom subdomains. The repository includes the Express application, static frontend, runtime/hosting worker, database helpers, and deployment configuration.
+ADEZ NEXUS HOST is a Node.js hosting platform for managing user accounts, hosted projects, deployments, storage, billing, and custom subdomains. The repository includes the Express application, static frontend, runtime/hosting worker, database helpers, and deployment configuration.
 
 ## Requirements
 
