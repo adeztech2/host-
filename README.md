@@ -59,9 +59,40 @@ worker/               Worker deployment configuration
 
 ## Shared developer API
 
-The versioned API is served by the same Express process as the web application. Read-only API documentation is available at `/v1/docs`. Customers create hashed, revocable API keys from the web or Android client, then send `X-API-Key: nx_live_…` to endpoints such as `/v1/account`, `/v1/projects`, `/v1/bots`, `/v1/uploads/zip`, and `/v1/webhooks`. Each request is scoped to the owning customer, rate-limited, and recorded in request and audit logs. Existing `/api/...` routes remain unchanged for backward compatibility.
+The versioned API is served by the same Express process as the web application, so an external bot-hosting site, control panel, mobile client, or other hosting platform can connect to the existing customer accounts and deployment engine. The live integration contract is available at `GET /v1/docs`, and a machine-readable OpenAPI 3 document is available at `GET /v1/openapi.json`.
 
-Direct ZIP uploads are extracted with path traversal checks and passed through the existing deployment engine. GitHub projects continue to use the existing OAuth and clone flow. Webhook deliveries are signed with HMAC-SHA256 and retried with bounded exponential backoff.
+### Connect an external hosting platform
+
+1. Create an API key for the customer account with `POST /v1/keys` using the normal authenticated web/mobile session. The `nx_live_…` secret is returned only once; store it in the external platform's secret manager, never in browser code or source control.
+2. Send the key as `X-API-Key: nx_live_…` (or `Authorization: Bearer nx_live_…`) on every `/v1` request. The available scopes are listed by `/v1/docs` and are enforced per key.
+3. Deploy either a GitHub repository with `POST /v1/projects`, or upload a ZIP directly to `POST /v1/uploads/zip` with `Content-Type: application/zip`. Both paths use the existing deployment engine and return a project ID.
+4. Poll `GET /v1/projects/:id` and `GET /v1/projects/:id/logs`, or register a webhook with `POST /v1/webhooks` for deployment and bot lifecycle events.
+5. Manage bots with `POST /v1/bots/:id/start`, `/stop`, `/restart`, `/redeploy`, or `/terminate`. Customer isolation is applied automatically from the API key; IDs belonging to another customer are not accessible.
+
+Minimal examples:
+
+```bash
+export NEXUS_API_BASE="https://your-nexus-host.example/v1"
+export NEXUS_API_KEY="nx_live_your_one_time_secret"
+
+curl -H "X-API-Key: $NEXUS_API_KEY" "$NEXUS_API_BASE/account"
+curl -X POST -H "X-API-Key: $NEXUS_API_KEY" \
+  -H "Content-Type: application/zip" -H "X-Project-Name: my-bot" \
+  --data-binary @bot.zip "$NEXUS_API_BASE/uploads/zip"
+```
+
+```javascript
+const response = await fetch(`${process.env.NEXUS_API_BASE}/account`, {
+  headers: { 'X-API-Key': process.env.NEXUS_API_KEY }
+});
+const account = await response.json();
+```
+
+Browser-based external panels must be explicitly allow-listed with `CORS_ORIGINS`, for example `https://panel.example.com,https://app.example.com`. Server-to-server integrations do not require CORS. The default rate limit is 120 requests per minute per API key and can be changed with `API_RATE_LIMIT`.
+
+Webhook requests contain `X-Nexus-Event` and `X-Nexus-Signature: sha256=<hex>`. Verify the HMAC-SHA256 signature against the exact raw request body and the webhook secret returned once when the webhook is created. The current event names are `hosting.deployment.started`, `bot.start`, `bot.stop`, `bot.restart`, `bot.redeploy`, and `bot.terminate`; failed deliveries are retried with bounded exponential backoff.
+
+Direct ZIP uploads are extracted with path traversal checks and passed through the existing deployment engine. GitHub projects continue to use the existing OAuth and clone flow. Domain search and purchase return an explicit configuration response until a registrar adapter is configured; no fake domain success is returned. Existing `/api/...` routes remain unchanged for backward compatibility.
 
 ## Android application
 
