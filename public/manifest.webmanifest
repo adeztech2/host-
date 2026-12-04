@@ -1,0 +1,25 @@
+{
+  "name": "ADEZ NEXUS HOST",
+  "short_name": "NEXUS HOST",
+  "description": "ADEZ NEXUS HOST deployment control plane for websites, web applications, and supported bots.",
+  "start_url": "/#/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/adez-tech-logo.png",
+      "sizes": "681x664",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/adez-tech-mark.png",
+      "sizes": "600x410",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

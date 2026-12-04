@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ADEZ NEXUS HOST — Ship without the server room</title>
 <meta name="theme-color" content="#000000" />
+<link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" type="image/png" href="/adez-tech-mark.png" />
 <meta name="description" content="ADEZ NEXUS HOST gives builders a clean path from GitHub to production — with live logs, managed deployments, and simple M-Pesa billing.">
 <script>
@@ -28,6 +29,12 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 <script src="https://unpkg.com/lucide@latest"></script>
+<style id="pwa-install-styles">
+  .nexus-install-app{position:fixed;left:18px;bottom:18px;z-index:45;display:inline-flex;align-items:center;gap:9px;padding:11px 15px;border:1px solid var(--user-accent,#fff);border-radius:999px;background:var(--user-accent,#fff);color:var(--accent-ink,#000);font-size:12px;font-weight:800;box-shadow:0 12px 30px rgba(0,0,0,.25);transition:transform .18s ease,box-shadow .18s ease}
+  .nexus-install-app:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(0,0,0,.35)}
+  .nexus-install-app:focus-visible{outline:2px solid var(--user-accent,#fff);outline-offset:3px}
+  @media(max-width:600px){.nexus-install-app{left:14px;bottom:14px;padding:10px 13px}}
+</style>
 <style>
   :root{--nexus-bg:#050B18;--nexus-card:#101C32;--nexus-card-a:#0A1730;--nexus-card-b:#122544;--nexus-mint:#00D5FF;--nexus-green:#1677FF;--nexus-text:#F5F8FF;--nexus-muted:#91A4C2;--nexus-border:#203451;--nexus-danger:#FB7185;--nexus-shadow:0 22px 70px rgba(0,0,0,.34)}
   *{box-sizing:border-box}
@@ -445,7 +452,7 @@ function footerHtml() {
   return `<footer class="nexus-footer"><div class="nexus-footer-inner"><div><div class="nexus-footer-brandline"><span class="text-white font-semibold">ADEZ NEXUS HOST</span><span class="text-zinc-500">Powered by ADEZ TECH · Nairobi, Kenya</span></div><div class="nexus-footer-support"><a href="${ADEZ_PHONE_HREF}"><i class="fas fa-phone mr-1"></i>${ADEZ_PHONE}</a><a href="${ADEZ_CHANNEL}" target="_blank" rel="noopener"><i class="fab fa-whatsapp mr-1"></i>WhatsApp channel</a><a href="${ADEZ_GROUP}" target="_blank" rel="noopener"><i class="fas fa-users mr-1"></i>Community group</a></div></div><div><div class="nexus-footer-status"><span class="nexus-footer-status-label">System status</span><span id="apiStatus">${statusHtml()}</span></div><div class="nexus-footer-links"><a href="#/billing">Billing</a><a href="#/admin">Admin</a><a href="#/settings">Settings</a></div></div></div></footer>`;
 }
 
-const publicShell = inner => { $('#root').innerHTML = `${headerHtml('public')}<main class="flex-1 fadein nexus-public-main">${inner}</main>${footerHtml()}`; };
+const publicShell = inner => { const showInstall=location.hash===''||location.hash==='#/'; $('#root').innerHTML = `${headerHtml('public')}<main class="flex-1 fadein nexus-public-main">${inner}</main>${footerHtml()}${showInstall?'<button type="button" class="nexus-install-app" data-install-app hidden onclick="installApp()"><i class="fas fa-download" aria-hidden="true"></i> Install app</button>':''}`; syncInstallButtons(); };
 function customerNav(path, q) {
   const serverView = q.get('view') === 'servers';
   return [
@@ -926,6 +933,19 @@ async function renderProjects(){
   const search=$('#dashboardSearch');if(search)filterDashboard(search.value||'');
 }
 function setServiceFilter(filter,button){activeServiceFilter=filter;document.querySelectorAll('.service-filters button').forEach(x=>x.classList.toggle('selected',x===button));applyInventoryFilters();}
+
+/* ===================== PWA installation ===================== */
+let deferredInstallPrompt = null;
+function syncInstallButtons(){document.querySelectorAll('[data-install-app]').forEach(button=>{button.hidden=!deferredInstallPrompt;});}
+addEventListener('beforeinstallprompt', event => { event.preventDefault(); deferredInstallPrompt = event; syncInstallButtons(); });
+addEventListener('appinstalled', () => { deferredInstallPrompt = null; syncInstallButtons(); });
+async function installApp(){
+  if(!deferredInstallPrompt)return;
+  const prompt=deferredInstallPrompt; deferredInstallPrompt=null; syncInstallButtons();
+  await prompt.prompt();
+  await prompt.userChoice.catch(()=>null);
+}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
 
 /* ===================== router ===================== */
 function route() {
