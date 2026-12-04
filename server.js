@@ -107,7 +107,16 @@ const tokenOf = u => u && u.ghToken ? E.decrypt(u.ghToken) : null;
 async function ghApi(token, p) {
   const r = await fetch('https://api.github.com' + p, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ADEZ NEXUS HOST', 'X-GitHub-Api-Version': '2022-11-28', ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
   let json = null; try { json = await r.json(); } catch {}
-  return { ok: r.ok, status: r.status, json };
+  return { ok: r.ok, status: r.status, json, headers: r.headers };
+}
+function ghFailure(r, fallback = 'GitHub request failed') {
+  const message = r.json && (r.json.message || r.json.error_description);
+  if (r.status === 403 && r.headers && r.headers.get('x-ratelimit-remaining') === '0') {
+    const reset = Number(r.headers.get('x-ratelimit-reset') || 0);
+    return new HttpError(429, `GitHub API rate limit reached${reset ? `; try again after ${new Date(reset * 1000).toISOString()}` : ''}.`);
+  }
+  if (r.status === 403) return new HttpError(502, `GitHub denied this request${message ? `: ${message}` : '. If this is an organization repository, approve the OAuth app through the organization SSO settings.'}`);
+  return new HttpError(502, `${fallback}${message ? `: ${message}` : ` (HTTP ${r.status})`}`);
 }
 const stateSign = o => { const p = Buffer.from(JSON.stringify(o)).toString('base64url'); return p + '.' + hmac('oauth.' + p); };
 function stateRead(s) {
@@ -300,7 +309,7 @@ app.get('/api/github/repos', auth, async (req, res) => {
   if (!token) return res.status(400).json({ error: 'GitHub is not connected', needConnect: true });
   const r = await ghApi(token, '/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member');
   if (r.status === 401) { req.user.ghToken = null; save(); return res.status(400).json({ error: 'The GitHub connection expired. Please connect again.', needConnect: true }); }
-  if (!r.ok) throw new HttpError(502, 'GitHub error ' + r.status);
+  if (!r.ok) throw ghFailure(r, 'Could not list GitHub repositories');
   res.json(r.json.map(x => ({ id: x.id, full_name: x.full_name, name: x.name, private: x.private, default_branch: x.default_branch, updated_at: x.pushed_at || x.updated_at, description: x.description, language: x.language })));
 });
 app.get('/api/github/detect', auth, async (req, res) => {
@@ -309,10 +318,10 @@ app.get('/api/github/detect', auth, async (req, res) => {
   const token = tokenOf(req.user), enc = encodeURIComponent;
   const info = await ghApi(token, `/repos/${repo}`);
   if (info.status === 404) return res.status(404).json({ error: 'Repository not found. If it is private, connect GitHub first.', needConnect: !token });
-  if (!info.ok) throw new HttpError(502, 'GitHub error ' + info.status);
+  if (!info.ok) throw ghFailure(info, 'Could not read the GitHub repository');
   const branch = String(req.query.branch || '').trim() || info.json.default_branch;
   const list = await ghApi(token, `/repos/${repo}/contents?ref=${enc(branch)}`);
-  if (!list.ok) throw new HttpError(404, `Branch "${branch}" was not found.`);
+  if (!list.ok) { if (list.status === 404) throw new HttpError(404, `Branch "${branch}" was not found.`); throw ghFailure(list, 'Could not read the GitHub branch'); }
   const names = Array.isArray(list.json) ? list.json.map(f => f.name) : [];
   let pkg = null;
   if (names.includes('package.json')) {
@@ -344,10 +353,10 @@ async function inspectRepository(token, repo, branch) {
   if (!REPO_RE.test(repo)) throw bad('Use the format owner/repository');
   const info = await ghApi(token, `/repos/${repo}`);
   if (info.status === 404) throw new HttpError(404, 'Repository not found or not publicly accessible.');
-  if (!info.ok) throw new HttpError(502, 'GitHub error ' + info.status);
+  if (!info.ok) throw ghFailure(info, 'Could not inspect the GitHub repository');
   const selected = String(branch || info.json.default_branch || 'main');
   const list = await ghApi(token, `/repos/${repo}/git/trees/${encodeURIComponent(selected)}?recursive=1`);
-  if (!list.ok) throw new HttpError(404, `Branch "${selected}" was not found.`);
+  if (!list.ok) { if (list.status === 404) throw new HttpError(404, `Branch "${selected}" was not found.`); throw ghFailure(list, 'Could not read the GitHub repository tree'); }
   const names = (list.json.tree || []).filter(x => x.type === 'blob').map(x => x.path);
   let pkg = null, readme = '', envFile = null;
   const getFile = async name => { const f = await ghApi(token, `/repos/${repo}/contents/${name}?ref=${encodeURIComponent(selected)}`); if (!f.ok || !f.json?.content) return ''; return Buffer.from(f.json.content, 'base64').toString('utf8'); };
