@@ -1,3 +1,5 @@
+
+
 # ADEZ NEXUS HOST
 
 ADEZ NEXUS HOST is a shared web and Android hosting platform for managing user accounts, hosted projects, deployments, storage, billing, bots, and developer integrations. The repository includes the Express application, monochrome web dashboard, Expo/React Native Android client, runtime/hosting worker, database helpers, and deployment configuration.
