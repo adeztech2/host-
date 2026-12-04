@@ -67,7 +67,8 @@ The versioned API is served by the same Express process as the web application, 
 2. Send the key as `X-API-Key: nx_live_…` (or `Authorization: Bearer nx_live_…`) on every `/v1` request. The available scopes are listed by `/v1/docs` and are enforced per key.
 3. Deploy either a GitHub repository with `POST /v1/projects`, or upload a ZIP directly to `POST /v1/uploads/zip` with `Content-Type: application/zip`. Both paths use the existing deployment engine and return a project ID.
 4. Poll `GET /v1/projects/:id` and `GET /v1/projects/:id/logs`, or register a webhook with `POST /v1/webhooks` for deployment and bot lifecycle events.
-5. Manage bots with `POST /v1/bots/:id/start`, `/stop`, `/restart`, `/redeploy`, or `/terminate`. Customer isolation is applied automatically from the API key; IDs belonging to another customer are not accessible.
+5. Deploy a customer's own bot repository with `POST /v1/bots`, or use **Deploy Your Own Bot** in the authenticated left navigation. The request accepts `name`, `repo` or `githubUrl`, `branch`, `framework`, `installCmd`, `startCmd`, `imageUrl`, `pairUrl`, and `env`.
+6. Manage bots with `POST /v1/bots/:id/start`, `/stop`, `/restart`, `/redeploy`, or `/terminate`. Customer isolation is applied automatically from the API key; IDs belonging to another customer are not accessible.
 
 Minimal examples:
 
@@ -76,6 +77,9 @@ export NEXUS_API_BASE="https://your-nexus-host.example/v1"
 export NEXUS_API_KEY="nx_live_your_one_time_secret"
 
 curl -H "X-API-Key: $NEXUS_API_KEY" "$NEXUS_API_BASE/account"
+curl -X POST -H "X-API-Key: $NEXUS_API_KEY" -H "Content-Type: application/json" \
+  -d '{"name":"My Bot","repo":"owner/my-bot","branch":"main","startCmd":"npm start"}' \
+  "$NEXUS_API_BASE/bots"
 curl -X POST -H "X-API-Key: $NEXUS_API_KEY" \
   -H "Content-Type: application/zip" -H "X-Project-Name: my-bot" \
   --data-binary @bot.zip "$NEXUS_API_BASE/uploads/zip"
