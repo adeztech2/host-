@@ -317,6 +317,10 @@ html,body,body.bg-white{background:#000!important;color:#fff!important}body:befo
   html[data-theme] .nexus-sidebar-storage .storage-track{height:5px;overflow:hidden;border-radius:999px;background:var(--surface-soft,#252b35)}
   html[data-theme] .nexus-sidebar-storage .storage-fill{height:100%;border-radius:inherit;background:var(--user-accent,#fff);transition:width .25s ease}
   html[data-theme] .nexus-sidebar-storage .storage-fill.is-warning,.nexus-sidebar-storage .storage-fill.is-danger{background:var(--user-accent,#fff)}
+  html[data-theme] .nexus-account-status{border-radius:12px!important;border-color:var(--line,#252630)!important;background:var(--surface-raised,#101116)!important}
+  html[data-theme] .nexus-status-icon{display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line,#252630);border-radius:9px;background:var(--surface-soft,#171b23);color:var(--user-accent,#fff);flex:0 0 30px}
+  html[data-theme] .nexus-account-status small{font-size:11px}
+  @media(max-width:600px){html[data-theme] .nexus-account-status>div:last-child{width:100%;justify-content:space-between;flex-wrap:wrap}}
   .nexus-app-layout{margin-left:252px!important}.nexus-footer{margin-left:252px!important}
   @media(max-width:850px){html[data-theme] .nexus-sidebar{top:0!important;width:min(292px,86vw)!important;padding-top:20px!important}.nexus-app-layout,.nexus-footer{margin-left:0!important}}
 </style>
@@ -528,9 +532,11 @@ function oauthView() { const t = parseHash().q.get('token'); if (t) { token = t;
 /* ===================== dashboard ===================== */
 function banner() {
   if (!me) return '';
-  if (me.status === 'trial') return `<div class="${card} px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"><span>🎁 Free trial: <b>${me.daysLeft} days</b> left</span><a href="#/billing" class="${btn2}">Pay early</a></div>`;
-  if (me.status === 'expired') return `<div class="${card} px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm !border-red-500/60"><span class="text-red-500">Your free trial has ended and your projects are offline.</span><a href="#/billing" class="${btn}">Pay KES ${esc(me.price)}</a></div>`;
-  if (me.status === 'paid') return `<div class="${card} px-4 py-3 text-sm">✅ Paid. ${me.daysLeft} days left.</div>`;
+  const plan = me.status === 'trial' ? 'trial account' : me.status === 'paid' ? 'paid account' : 'account status';
+  const days = `${esc(me.daysLeft)} ${Number(me.daysLeft) === 1 ? 'day' : 'days'} remaining`;
+  if (me.status === 'trial') return `<section class="${card} nexus-account-status px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-sm" aria-live="polite" aria-label="Account status"><div class="flex items-center gap-3"><span class="nexus-status-icon" aria-hidden="true"><i class="fas fa-sparkles"></i></span><span><b class="block">${plan}</b><small class="text-zinc-500">${days} · KES ${esc(me.price)}/month</small></span></div><div class="flex items-center gap-3"><span class="text-zinc-500">Free trial: <b class="text-[color:var(--ink)]">${esc(me.daysLeft)} ${Number(me.daysLeft) === 1 ? 'day' : 'days'} left</b></span><a href="#/billing" class="${btn2}">Pay early</a></div></section>`;
+  if (me.status === 'expired') return `<section class="${card} nexus-account-status px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-sm !border-red-500/60" aria-live="polite" aria-label="Account status"><div class="flex items-center gap-3"><span class="nexus-status-icon" aria-hidden="true"><i class="fas fa-circle-exclamation"></i></span><span><b class="block">expired account</b><small class="text-zinc-500">Your trial has ended and projects are offline.</small></span></div><a href="#/billing" class="${btn}">Pay KES ${esc(me.price)}</a></section>`;
+  if (me.status === 'paid') return `<section class="${card} nexus-account-status px-4 py-3 flex flex-wrap items-center justify-between gap-4 text-sm" aria-live="polite" aria-label="Account status"><div class="flex items-center gap-3"><span class="nexus-status-icon" aria-hidden="true"><i class="fas fa-circle-check"></i></span><span><b class="block">${plan}</b><small class="text-zinc-500">${days} · KES ${esc(me.price)}/month</small></span></div><span class="text-zinc-500">Active billing status</span></section>`;
   return '';
 }
 async function dashboardView() {
