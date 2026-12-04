@@ -11,7 +11,7 @@ const { db, save, DATA } = require('./db');
 const DAY = 86400000, GB = 1024 ** 3;
 const WORK = path.join(DATA, 'work'), STATIC = path.join(DATA, 'static'), NPM_CACHE = path.join(DATA, 'npm-cache');
 [WORK, STATIC, NPM_CACHE].forEach(d => fs.mkdirSync(d, { recursive: true }));
-const BUILD_CONCURRENCY = Number(process.env.BUILD_CONCURRENCY || 1);
+const BUILD_CONCURRENCY = Math.max(1, Number(process.env.BUILD_CONCURRENCY) || 1);
 const MEM_MB = Number(process.env.SERVICE_MEMORY_MB || 384);
 
 /* ---------- billing / quota helpers (shared with server.js) ---------- */
