@@ -830,6 +830,23 @@ async function projectView() {
   }
 }
 
+async function domainsView() {
+  stopAll(); if (!(await requireAuth())) return;
+  const { q } = parseHash();
+  appShell(`<div class="flex flex-wrap items-end justify-between gap-4 mb-7"><div><div class="nexus-kicker">NETWORKING</div><h1 class="text-3xl sm:text-4xl font-bold nexus-heading mt-2">Domains</h1><p class="text-sm text-zinc-500 mt-2">Search live registrar prices, register a domain, then connect it to your hosted project.</p></div></div><div id="domainsContent"><p class="text-sm text-zinc-500">Loading domains…</p></div>`);
+  if (q.get('paid') === '1') toast('Payment confirmed. Your domain registration is being completed.');
+  if (q.get('paid') === '0') toast('Domain payment or registration could not be completed.', true);
+  const content = $('#domainsContent');
+  let projects = [], domains = [], result = null;
+  try { [projects, domains] = await Promise.all([api('/projects'), api('/domains')]); } catch (e) { content.innerHTML = `<div class="${card} p-6 text-sm text-red-300">${esc(e.message)}</div>`; return; }
+  const render = () => { content.innerHTML = `<div class="grid xl:grid-cols-[1.1fr_.9fr] gap-5"><section class="${card} p-6"><h2 class="font-semibold text-lg">Find your domain</h2><p class="text-sm text-zinc-500 mt-1 mb-5">Prices and availability come directly from the configured registrar.</p><form id="domainSearch" class="flex flex-col sm:flex-row gap-2"><input class="${inp} flex-1" id="domainQuery" placeholder="yourbrand.co.ke" autocomplete="off" required><button class="${btn}" type="submit">Search</button></form><div id="domainResult" class="mt-5"></div></section><section class="${card} p-6"><div class="flex items-center justify-between gap-3"><div><h2 class="font-semibold text-lg">Your domains</h2><p class="text-sm text-zinc-500 mt-1">Connect a registered domain to a project.</p></div><i class="fas fa-globe text-zinc-500"></i></div><div class="mt-5 space-y-3">${domains.length ? domains.map(d => `<article class="rounded-xl border border-zinc-800 p-4"><div class="flex items-start justify-between gap-3"><div><b>${esc(d.domain)}</b><small class="block text-zinc-500 mt-1">${esc(d.status)} · ${esc(d.currency)} ${esc(d.price)} · ${d.years} year(s)</small></div><span class="text-xs text-zinc-400">${d.projectId ? 'Connected' : 'Not connected'}</span></div>${d.projectId ? `<p class="text-xs text-zinc-500 mt-3">Connected to ${esc(projects.find(p=>p.id===d.projectId)?.name || d.projectId)}</p>` : `<div class="flex gap-2 mt-3"><select class="${inp} flex-1" id="connect_${esc(d.id)}"><option value="">Choose a project…</option>${projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="${btn2}" onclick="connectDomain('${esc(d.id)}')">Connect</button></div>`}</article>`).join('') : `<div class="rounded-xl border border-dashed border-zinc-800 p-6 text-center text-sm text-zinc-500">No registered domains yet.</div>`}</div></section></div>`; $('#domainSearch').onsubmit = searchDomains; if (result) showDomainResult(); };
+  window.showDomainResult = () => { const el = $('#domainResult'); if (!el || !result) return; el.innerHTML = `<div class="rounded-xl border ${result.available ? 'border-emerald-500/30' : 'border-red-500/30'} p-4"><div class="flex items-start justify-between gap-3"><div><b>${esc(result.domain)}</b><span class="block text-xs mt-1 ${result.available ? 'text-emerald-400' : 'text-red-400'}">${result.available ? 'Available' : 'Unavailable'}</span></div>${result.price !== null ? `<strong>${esc(result.currency)} ${esc(result.price)}<small class="font-normal text-zinc-500"> / year</small></strong>` : ''}</div>${result.available && result.price !== null ? `<div class="grid sm:grid-cols-[8rem_1fr] gap-2 mt-4"><select class="${inp}" id="domainYears"><option value="1">1 year</option><option value="2">2 years</option><option value="3">3 years</option><option value="5">5 years</option><option value="10">10 years</option></select><button class="${btn}" onclick="purchaseDomain()">Register domain</button></div><p class="text-xs text-zinc-500 mt-3">You will review and pay securely through Paystack before registration.</p>` : ''}</div>`; };
+  window.searchDomains = async e => { e.preventDefault(); const input = $('#domainQuery'); try { input.disabled = true; result = await api('/domains/search?domain=' + encodeURIComponent(input.value.trim())); showDomainResult(); } catch (err) { result = null; $('#domainResult').innerHTML = `<p class="text-sm text-red-300">${esc(err.message)}</p>`; } finally { input.disabled = false; } };
+  window.purchaseDomain = async () => { if (!result?.available) return; try { const r = await api('/domains/purchase', { method: 'POST', body: { domain: result.domain, years: Number($('#domainYears').value), privacy: true } }); location.href = r.url; } catch (e) { toast(e.message, true); } };
+  window.connectDomain = async id => { const select = $('#connect_' + id); if (!select?.value) return toast('Choose a project first.', true); try { await api('/domains/' + id + '/connect', { method: 'POST', body: { projectId: select.value } }); toast('Domain connection submitted.'); domains = await api('/domains'); render(); } catch (e) { toast(e.message, true); } };
+  render();
+}
+
 /* ===================== billing + settings ===================== */
 async function billingView() {
   if (!(await requireAuth())) return;
@@ -965,7 +982,8 @@ function headerHtml(mode) {
         ['#/api','code-2','Developer API',path==='api']
       ]],
       ['NETWORKING',[
-        ['#/dashboard?view=servers','server','Servers',path==='dashboard'&&q.get('view')==='servers']
+        ['#/dashboard?view=servers','server','Servers',path==='dashboard'&&q.get('view')==='servers'],
+        ['#/domains','globe-2','Domains',path==='domains']
       ]],
       ['ACCOUNT',[
         ['#/billing','wallet-cards','Billing',path==='billing'],
@@ -1024,7 +1042,7 @@ function route() {
   stopAll(); $('#modal').innerHTML = '';
   const { path, parts } = parseHash(); window.scrollTo(0, 0);
   if (token && (path === '#/login' || path === '#/signup')) { location.hash = '#/dashboard'; return; }
-  const R = { '': landing, login: () => authView('login'), signup: () => authView('signup'), verify: verifyView, oauth: oauthView, dashboard: dashboardView, new: () => parts[1] === 'configure' ? configureView() : newView(), project: () => projectView(), billing: billingView, settings: () => parseHash().q.get('tab') === 'theme' ? themeSettingsView() : settingsView(), api: apiPortalView, marketplace: () => parts[1] ? botDetailsView() : marketplaceView(), deploy: () => parts[1] === 'bot' ? botDeployView() : parts[1] === 'custom-bot' ? customBotDeployView() : landing, 'my-bots': myBotsView, admin: () => parts[1] === 'bots' ? adminBotsView() : parts[1] === 'deployments' ? adminDeploymentsView() : adminView() };
+  const R = { '': landing, login: () => authView('login'), signup: () => authView('signup'), verify: verifyView, oauth: oauthView, dashboard: dashboardView, new: () => parts[1] === 'configure' ? configureView() : newView(), project: () => projectView(), domains: domainsView, billing: billingView, settings: () => parseHash().q.get('tab') === 'theme' ? themeSettingsView() : settingsView(), api: apiPortalView, marketplace: () => parts[1] ? botDetailsView() : marketplaceView(), deploy: () => parts[1] === 'bot' ? botDeployView() : parts[1] === 'custom-bot' ? customBotDeployView() : landing, 'my-bots': myBotsView, admin: () => parts[1] === 'bots' ? adminBotsView() : parts[1] === 'deployments' ? adminDeploymentsView() : adminView() };
   (R[parts[0] || ''] || landing)();
 }
 addEventListener('hashchange', route);

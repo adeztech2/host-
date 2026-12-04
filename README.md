@@ -41,7 +41,8 @@ Review `.env.example` before running the application. Common settings include:
 - `MAX_UPLOAD_BYTES` — direct ZIP request limit; defaults to `52428800`.
 - `AUTO_DEPLOY_INTERVAL_MS` — GitHub branch polling interval for configured repository deployments; defaults to 300000 ms (5 minutes), with a 60000 ms minimum.
 - `AUTO_DEPLOY_MAX_CHECKS` — maximum repository branches checked per polling cycle; defaults to 50.
-- `REGISTRAR_API_URL` and `REGISTRAR_API_KEY` — required before domain purchase/search adapters can be enabled.
+- `REGISTRAR_API_URL` and `REGISTRAR_API_KEY` — credentials for the registrar adapter. The adapter must implement `GET /domains/search?domain=...`, `POST /domains/register`, and `POST /domains/connect`.
+- `DOMAIN_CURRENCY` — registrar and Paystack checkout currency; currently must be `KES` for domain checkout.
 - `EXPO_ACCESS_TOKEN` — required for remote Expo push delivery; device registration remains available without it.
 
 Never commit `.env`, production secrets, tokens, private keys, or database credentials.
@@ -99,7 +100,11 @@ Browser-based external panels must be explicitly allow-listed with `CORS_ORIGINS
 
 Webhook requests contain `X-Nexus-Event` and `X-Nexus-Signature: sha256=<hex>`. Verify the HMAC-SHA256 signature against the exact raw request body and the webhook secret returned once when the webhook is created. The current event names are `hosting.deployment.started`, `hosting.deployment.auto_redeploy`, `bot.start`, `bot.stop`, `bot.restart`, `bot.redeploy`, and `bot.terminate`; failed deliveries are retried with bounded exponential backoff.
 
-Direct ZIP uploads are extracted with path traversal checks and passed through the existing deployment engine. GitHub projects continue to use the existing OAuth and clone flow. Domain search and purchase return an explicit configuration response until a registrar adapter is configured; no fake domain success is returned. Existing `/api/...` routes remain unchanged for backward compatibility.
+Direct ZIP uploads are extracted with path traversal checks and passed through the existing deployment engine. GitHub projects continue to use the existing OAuth and clone flow. The authenticated Domains screen and `/v1/domains` API now search the configured registrar for live availability and prices, initialize a Paystack checkout, register the domain only after Paystack verification, and connect it to an owned project through the registrar adapter. If registrar or Paystack credentials are absent, the application returns an explicit configuration error and never shows fake availability, prices, payment success, or registration success. Existing `/api/...` routes remain unchanged for backward compatibility.
+
+### Domain registrar adapter contract
+
+Set `REGISTRAR_API_URL` to the base URL of your registrar integration. NEXUS HOST sends `Authorization: Bearer $REGISTRAR_API_KEY` and expects JSON responses. `GET /domains/search?domain=example.com` should return `{ "available": true, "price": 70, "renewalPrice": 70, "currency": "KES" }` (or `{ "domains": [ ... ] }`). `POST /domains/register` receives `{ "domain", "years", "privacy", "currency", "paymentReference" }`; registration must be performed only after the Paystack payment has been verified. `POST /domains/connect` receives `{ "domain", "projectId", "target" }` and should create the provider-side DNS or forwarding records. Provider-specific errors are surfaced as real errors and are not converted into successful orders.
 
 ### Bot template configuration
 
