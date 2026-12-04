@@ -145,8 +145,26 @@ async function storeGet(p, rel) { // -> { stream, size, type } | null
 }
 
 /* ---------- running commands ---------- */
+function readRepoEnv(dir) {
+  const file = path.join(dir, '.env');
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return {}; }
+  const out = {};
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const match = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!match) continue;
+    let value = match[2].trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    out[match[1]] = value;
+  }
+  return out;
+}
+const REPO_ENV_RESERVED = new Set(['PATH', 'HOME', 'CI', 'NODE_ENV', 'PORT', 'HOST', 'NODE_OPTIONS', 'npm_config_cache', 'npm_config_fund', 'npm_config_audit', 'npm_config_update_notifier']);
 function buildEnv(p, dir, runtime, port) {
   const e = { PATH: process.env.PATH, HOME: dir, CI: 'true', FORCE_COLOR: '0', npm_config_cache: NPM_CACHE, npm_config_fund: 'false', npm_config_audit: 'false', npm_config_update_notifier: 'false' };
+  if (p.kind === 'service' || p.botTemplateId) for (const [key, value] of Object.entries(readRepoEnv(dir))) if (!REPO_ENV_RESERVED.has(key)) e[key] = value;
   for (const v of p.env || []) if (v && v.key) e[v.key] = String(v.value ?? '');
   if (runtime) { e.NODE_ENV = 'production'; e.PORT = String(port); e.HOST = '0.0.0.0'; e.NODE_OPTIONS = `--max-old-space-size=${MEM_MB}`; }
   return e;
@@ -276,6 +294,7 @@ async function runDeploy(p) {
       fs.cpSync(source, dir, { recursive: true, dereference: false });
       log(id, '▲ Using uploaded ZIP project source');
     } else if (await gitClone(p, token, dir) !== 0) throw new Error('Could not clone the repository. Check the name and branch. For private repositories, connect GitHub first.');
+    if ((p.kind === 'service' || p.botTemplateId) && fs.existsSync(path.join(dir, '.env'))) log(id, '▲ Loaded .env from the repository for this deployment');
     rmrf(path.join(dir, '.git'));
     const env = buildEnv(p, dir, false);
     if (p.installCmd && await sh(p.installCmd, { cwd: dir, env, id, timeoutMs: 15 * 60000 }) !== 0) throw new Error('The install command failed.');

@@ -94,6 +94,12 @@ Webhook requests contain `X-Nexus-Event` and `X-Nexus-Signature: sha256=<hex>`. 
 
 Direct ZIP uploads are extracted with path traversal checks and passed through the existing deployment engine. GitHub projects continue to use the existing OAuth and clone flow. Domain search and purchase return an explicit configuration response until a registrar adapter is configured; no fake domain success is returned. Existing `/api/...` routes remain unchanged for backward compatibility.
 
+### Bot template configuration
+
+Administrators can configure each bot template from the existing Admin Console with a bot name, GitHub repository (`owner/repository`), branch, framework/runtime, monthly deployment cost in KES, bot picture URL, pair-link URL, description, and required environment-variable names. The same fields are returned by the marketplace and bot deployment APIs.
+
+For every bot/service deployment, the existing engine clones the repository again, including its root `.env` file when present, and loads that file into the process environment. Values entered through the customer deployment form or API override matching repository `.env` values. The deployment log records only that the file was loaded; secret values are never written to logs or API responses. Keep repository `.env` files private and use a private GitHub repository with the customer's GitHub connection for sensitive credentials.
+
 ## Android application
 
 See [`mobile/README.md`](mobile/README.md) for local development, preview APK builds, production App Bundles, and signing guidance. The Android client is not a separate backend: it calls the same authentication, project, bot, account, API-key, domain, and device-registration endpoints.
