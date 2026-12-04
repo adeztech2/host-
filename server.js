@@ -222,6 +222,8 @@ app.post('/api/auth/signup', authLimit, async (req, res) => {
   const code = String(crypto.randomInt(100000, 1000000)), passHash = await bcrypt.hash(password, 10);
   if (!u) { u = { id: uid(), email, verified: false, trialEndsAt: 0, paidUntil: 0, blocked: false, createdAt: now(), ownerCandidate: !!db.settings.ownerBootstrapAllowed && db.users.length === 0 }; db.users.push(u); }
   Object.assign(u, { passHash, code, codeExp: now() + 15 * 60000, codeTries: 0 });
+  // Claim ownership at creation time so the first account is the only automatic Super Admin.
+  if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate;
   if (!requireVerify()) { activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); return res.json({ ok: true, verified: true, token: tokenFor(u), user: publicUser(u) }); }
   save();
   try { await sendCode(email, code); } catch (e) { console.error('mail', e.message); throw new HttpError(500, 'Could not send the verification email. Please try again later.'); }
