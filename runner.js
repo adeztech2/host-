@@ -8,7 +8,6 @@ const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const AdmZip = require('adm-zip');
-const nodemailer = require('nodemailer');
 const { execFile } = require('child_process');
 const { db, save, DATA, claimOwner, init } = require('./db');
 const runner = require('./runner');
@@ -20,7 +19,6 @@ if (!JWT_SECRET) { console.error('Set JWT_SECRET'); process.exit(1); }
 
 const ADMIN_ENV = (process.env.ADMIN_PASSWORD || '').trim();
 const ADMIN_PASSWORD = ADMIN_ENV || crypto.randomBytes(9).toString('base64url');
-const REQUIRE_EMAIL_VERIFY = process.env.REQUIRE_EMAIL_VERIFY === '1';
 const PSK = process.env.PAYSTACK_SECRET_KEY;
 const BASE_URL = (process.env.BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
 const BASE_DOMAIN = (process.env.BASE_DOMAIN || '').toLowerCase();
@@ -78,28 +76,6 @@ function limiter(max, windowMs) {
   };
 }
 setInterval(() => { for (const [k, h] of hits) if (now() > h.r) hits.delete(k); }, 600000);
-
-const MAIL_USER = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
-const MAIL_PASS = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').replace(/\s+/g, '');
-const MAIL_FROM = (process.env.MAIL_FROM || MAIL_USER).trim();
-const BREVO_KEY = (process.env.BREVO_API_KEY || '').trim();
-const DEV_MODE = process.env.DEV_MODE === '1';
-const smtp = MAIL_USER && MAIL_PASS? nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: MAIL_USER, pass: MAIL_PASS } }) : null;
-const mailMode = BREVO_KEY? 'brevo' : smtp? 'smtp' : 'none';
-
-async function sendEmail(to, subject, html) {
-  if (BREVO_KEY) {
-    const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': BREVO_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ sender: { name: 'ADEZ NEXUS HOST', email: MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html }) });
-    if (!r.ok) throw new Error('Brevo error ' + r.status);
-    return;
-  }
-  if (smtp) { await smtp.sendMail({ from: `"ADEZ NEXUS HOST" <${MAIL_FROM}>`, to, subject, html }); return; }
-  throw new Error('Email not configured');
-}
-async function sendCode(email, code) {
-  if (mailMode === 'none' && DEV_MODE) { console.log(`[DEV] code for ${email}: ${code}`); return; }
-  await sendEmail(email, `Your ADEZ NEXUS HOST code: ${code}`, `<p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p>`);
-}
 
 function auth(req, res, next) {
   try {
@@ -241,7 +217,7 @@ app.use((req, res, next) => {
 });
 app.use('/p/:slug', (req, res, next) => serveSite(req.params.slug, req, res, next));
 app.use(express.json({ limit: '100kb' }));
-app.get('/api/health', (req, res) => res.json({ ok: true, github:!!GITHUB_CLIENT_ID, mail: mailMode }));
+app.get('/api/health', (req, res) => res.json({ ok: true, github:!!GITHUB_CLIENT_ID, mail: 'disabled' }));
 app.get('/api/config', (req, res) => res.json({ price: getPrice(), trialDays: getTrialDays() }));
 
 app.post('/api/auth/signup', authLimit, async (req, res) => {
@@ -258,8 +234,10 @@ app.post('/api/auth/signup', authLimit, async (req, res) => {
   res.json({ ok: true, verified: true, token: jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' }), user: publicUser(u) });
 });
 app.post('/api/auth/login', authLimit, async (req, res) => {
-  const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
-  if (!u ||!(await bcrypt.compare(String(req.body.password || ''), u.passHash))) return res.status(401).json({ error: 'Incorrect email or password' });
+  const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || '');
+  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  const u = db.users.find(x => x.email === email);
+  if (!u ||!(await bcrypt.compare(password, u.passHash))) return res.status(401).json({ error: 'Incorrect email or password' });
   if (u.blocked) return res.status(403).json({ error: 'Blocked' });
   if (!u.verified) { u.verified = true; u.trialEndsAt = now() + getTrialDays() * DAY; save(); }
   res.json({ token: jwt.sign({ id: u.id, role: 'user' }, JWT_SECRET, { expiresIn: '30d' }), user: publicUser(u) });

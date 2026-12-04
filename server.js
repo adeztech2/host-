@@ -6,7 +6,6 @@ const AdmZip = require('adm-zip');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
-const nodemailer = require('nodemailer');
 const { db, save, init, close, claimOwner } = require('./db');
 const E = require('./engine');
 
@@ -78,29 +77,6 @@ function limiter(max, windowMs) {
 }
 setInterval(() => { for (const [k, h] of hits) if (now() > h.r) hits.delete(k); }, 600000).unref();
 const pageHtml = (title, msg) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><body style="font-family:system-ui,sans-serif;background:#000;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center"><div style="padding:24px"><h1 style="font-weight:600">${esc(title)}</h1><p style="color:#a1a1aa">${msg}</p><p><a style="color:#ffffff" href="${esc(BASE_URL)}">ADEZ NEXUS HOST</a></p></div>`;
-
-/* ---------- email (verification codes) ---------- */
-// Render FREE blocks SMTP ports, so use BREVO_API_KEY (HTTPS) there. Gmail SMTP works on paid plans.
-const MAIL_USER = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
-const MAIL_PASS = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').replace(/\s+/g, '');
-const MAIL_FROM = (process.env.MAIL_FROM || MAIL_USER).trim();
-const BREVO_KEY = (process.env.BREVO_API_KEY || '').trim();
-const smtp = MAIL_USER && MAIL_PASS ? nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: MAIL_USER, pass: MAIL_PASS }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000 }) : null;
-const mailMode = BREVO_KEY ? 'brevo' : smtp ? 'smtp' : 'none';
-// Real-email verification: default is ON when email sending is configured. Force with REQUIRE_EMAIL_VERIFY=1 or 0.
-const ENV_VERIFY = process.env.REQUIRE_EMAIL_VERIFY ? process.env.REQUIRE_EMAIL_VERIFY === '1' : mailMode !== 'none';
-const requireVerify = () => db.settings.requireVerify === undefined ? ENV_VERIFY : !!db.settings.requireVerify; // the admin can switch it in the admin panel
-async function sendEmail(to, subject, html) {
-  if (BREVO_KEY) {
-    if (!MAIL_FROM) throw new Error('MAIL_FROM is not set');
-    const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': BREVO_KEY, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ sender: { name: 'ADEZ NEXUS HOST', email: MAIL_FROM }, to: [{ email: to }], subject, htmlContent: html }) });
-    if (!r.ok) throw new Error('Brevo error ' + r.status + ': ' + (await r.text()).slice(0, 200));
-    return;
-  }
-  if (smtp) return smtp.sendMail({ from: `"ADEZ NEXUS HOST" <${MAIL_FROM}>`, to, subject, html });
-  throw new Error('Email is not configured');
-}
-const sendCode = (email, code) => sendEmail(email, `Your ADEZ NEXUS HOST code: ${code}`, `<div style="font-family:sans-serif"><h2>Welcome to ADEZ NEXUS HOST</h2><p>Your verification code:</p><p style="font-size:32px;letter-spacing:6px;font-weight:bold">${code}</p><p>It expires in 15 minutes.</p></div>`);
 
 /* ---------- GitHub helpers ---------- */
 const tokenOf = u => u && u.ghToken ? E.decrypt(u.ghToken) : null;
@@ -230,7 +206,7 @@ app.post('/api/paystack/webhook', express.raw({ type: '*/*' }), async (req, res)
 app.use(express.json({ limit: '200kb' }));
 
 /* ---------- public config ---------- */
-app.get('/api/health', (req, res) => res.json({ ok: true, mail: mailMode, requireVerify: requireVerify(), baseUrlSet: !!process.env.BASE_URL, githubCallback: `${baseOf(req)}/api/github/callback`, adminConfigured: !!ADMIN_ENV || !!db.settings.adminHash, githubConfigured: !!(GH_ID && GH_SECRET), storage: E.storeMode(), persistentDb: !!process.env.MONGODB_URI, baseDomain: BASE_DOMAIN || null, ownerInitializationRequired: !!db.settings.ownerInitializationRequired }));
+app.get('/api/health', (req, res) => res.json({ ok: true, mail: 'disabled', requireVerify: false, baseUrlSet: !!process.env.BASE_URL, githubCallback: `${baseOf(req)}/api/github/callback`, adminConfigured: !!ADMIN_ENV || !!db.settings.adminHash, githubConfigured: !!(GH_ID && GH_SECRET), storage: E.storeMode(), persistentDb: !!process.env.MONGODB_URI, baseDomain: BASE_DOMAIN || null, ownerInitializationRequired: !!db.settings.ownerInitializationRequired }));
 app.get('/api/config', (req, res) => res.json({ price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), currency: 'KES', github: !!(GH_ID && GH_SECRET), baseDomain: BASE_DOMAIN || null }));
 /* ---------- auth ---------- */
 function auth(req, res, next) {
@@ -264,35 +240,20 @@ app.post('/api/auth/signup', authLimit, async (req, res) => {
   if (password.length < 8) throw bad('Password must be at least 8 characters');
   let u = db.users.find(x => x.email === email);
   if (u && u.verified) throw new HttpError(409, 'This email already has an account. Please log in.');
-  const code = String(crypto.randomInt(100000, 1000000)), passHash = await bcrypt.hash(password, 10);
+  const passHash = await bcrypt.hash(password, 10);
   if (!u) { u = { id: uid(), email, verified: false, trialEndsAt: 0, paidUntil: 0, blocked: false, createdAt: now(), ownerCandidate: !!db.settings.ownerBootstrapAllowed && db.users.length === 0 }; db.users.push(u); }
-  Object.assign(u, { passHash, code, codeExp: now() + 15 * 60000, codeTries: 0 });
+  Object.assign(u, { passHash });
   // Claim ownership at creation time so the first account is the only automatic Super Admin.
   if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate;
-  if (!requireVerify()) { activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); return res.json({ ok: true, verified: true, token: tokenFor(u), user: publicUser(u) }); }
-  save();
-  try { await sendCode(email, code); } catch (e) { console.error('mail', e.message); throw new HttpError(500, 'Could not send the verification email. Please try again later.'); }
-  res.json({ ok: true });
-});
-app.post('/api/auth/resend', authLimit, async (req, res) => {
-  const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
-  if (!u || u.verified) return res.json({ ok: true });
-  u.code = String(crypto.randomInt(100000, 1000000)); u.codeExp = now() + 15 * 60000; u.codeTries = 0; save();
-  try { await sendCode(u.email, u.code); } catch (e) { console.error('mail', e.message); throw new HttpError(500, 'Could not send the email'); }
-  res.json({ ok: true });
-});
-app.post('/api/auth/verify', authLimit, async (req, res) => {
-  const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
-  if (!u || !u.code) throw bad('Invalid code');
-  if (now() > u.codeExp || u.codeTries >= 5) throw bad('Code expired. Please request a new one.');
-  u.codeTries++;
-  if (!safeEq(u.code, String(req.body.code || '').trim())) { save(); throw bad('Invalid code'); }
-  activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); res.json({ ok: true });
+  activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate;
+  save(); res.json({ ok: true, verified: true, token: tokenFor(u), user: publicUser(u) });
 });
 app.post('/api/auth/login', authLimit, async (req, res) => {
-  const u = db.users.find(x => x.email === String(req.body.email || '').trim().toLowerCase());
-  if (!u || !u.passHash || !(await bcrypt.compare(String(req.body.password || ''), u.passHash))) throw new HttpError(401, u && !u.passHash ? 'This account uses GitHub. Press "Continue with GitHub".' : 'Incorrect email or password');
-  if (!u.verified && !requireVerify()) { activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); }
+  const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || '');
+  if (password.length < 6) throw bad('Password must be at least 6 characters');
+  const u = db.users.find(x => x.email === email);
+  if (!u || !u.passHash || !(await bcrypt.compare(password, u.passHash))) throw new HttpError(401, u && !u.passHash ? 'This account uses GitHub. Press "Continue with GitHub".' : 'Incorrect email or password');
+  if (!u.verified) { activate(u); if (u.ownerCandidate && await claimOwner(u.id)) delete u.ownerCandidate; save(); }
   if (!u.verified) return res.status(403).json({ error: 'Please verify your email first', needVerify: true });
   if (u.blocked) throw new HttpError(403, 'Your account has been blocked. Please contact the admin.');
   res.json({ token: tokenFor(u), user: publicUser(u) });
@@ -719,7 +680,7 @@ app.get('/api/admin/overview', adminAuth, (req, res) => {
   const projects = db.projects.map(p => ({ ...projectView(p), owner: (db.users.find(u => u.id === p.userId) || {}).email }));
   const c = s => users.filter(u => u.status === s).length;
   res.json({
-    currentRole: req.adminRole, settings: { price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB(), requireVerify: requireVerify() },
+    currentRole: req.adminRole, settings: { price: E.getPrice(), trialDays: E.getTrialDays(), storageGB: E.getStorageGB() },
     stats: { users: users.length, trial: c('trial'), paid: c('paid'), expired: c('expired'), blocked: c('blocked'), projects: projects.length, live: projects.filter(p => p.status === 'live').length, bots: db.botDeployments.length, activeBots: db.botDeployments.filter(b => ['queued','building','live'].includes(db.projects.find(p => p.id === b.projectId)?.status)).length, botTemplates: db.botTemplates.length, usedBytes: users.reduce((s, u) => s + u.usedBytes, 0), revenue: db.payments.reduce((s, p) => s + p.amount, 0) },
     users, projects, payments: [...db.payments].reverse().slice(0, 200)
   });
@@ -730,8 +691,7 @@ app.put('/api/admin/settings', adminAuth, (req, res) => {
   if (!Number.isFinite(trialDays) || trialDays < 0 || trialDays > 90) throw bad('Trial days must be between 0 and 90');
   if (!Number.isFinite(storageGB) || storageGB < 0.1 || storageGB > 100000) throw bad('Storage must be between 0.1 and 100000 GB');
   Object.assign(db.settings, { price, trialDays, storageGB });
-  if (req.body.requireVerify !== undefined) db.settings.requireVerify = !!req.body.requireVerify;
-  save(); res.json({ price, trialDays, storageGB, requireVerify: requireVerify() });
+  save(); res.json({ price, trialDays, storageGB });
 });
 const userById = req => { const u = db.users.find(x => x.id === req.params.id); if (!u) throw new HttpError(404, 'User not found'); return u; };
 app.post('/api/admin/users/:id/block', adminAuth, (req, res) => {
@@ -841,7 +801,7 @@ const DEV_API_EVENTS = ['hosting.deployment.started', 'hosting.deployment.auto_r
 const DEV_API_DOC = (req) => ({ name: 'NEXUS HOST Developer API', version: '1', baseUrl: `${baseOf(req)}/v1`, documentationUrl: `${baseOf(req)}/v1/docs`, openapiUrl: `${baseOf(req)}/v1/openapi.json`, authentication: { header: 'X-API-Key', bearerAlternative: 'Authorization: Bearer nx_live_…', keyFormat: 'nx_live_…', note: 'Create keys with the authenticated POST /v1/keys endpoint. The secret is returned once and cannot be recovered.' }, scopes: API_SCOPES, rateLimit: { defaultRequestsPerMinute: Number(process.env.API_RATE_LIMIT || 120), response: 429, retryAfter: 'retryAfterSeconds' }, cors: { environmentVariable: 'CORS_ORIGINS', format: 'Comma-separated browser origins, for example https://panel.example.com,https://app.example.com', methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key'] }, webhooks: { signatureHeader: 'X-Nexus-Signature', eventHeader: 'X-Nexus-Event', signatureFormat: 'sha256=<HMAC-SHA256 of the exact raw JSON body using the webhook secret>', retryPolicy: 'Up to 6 attempts with bounded exponential backoff', events: DEV_API_EVENTS }, endpoints: DEV_API_ENDPOINTS, integrationFlow: ['1. Create an API key for the customer account and store the one-time secret securely.', '2. Call POST /projects for a GitHub project or POST /uploads/zip with an application/zip body.', '3. Poll GET /projects/:id and GET /projects/:id/logs, or register a webhook for lifecycle notifications.', '4. Control deployed bots with POST /bots/:id/start, stop, restart, redeploy, or terminate.'], examples: { curl: "curl -H 'X-API-Key: '$NEXUS_API_KEY ${baseOf(req)}/v1/account", javascript: "const response = await fetch(`${BASE_URL}/account`, { headers: { 'X-API-Key': process.env.NEXUS_API_KEY } });", python: "requests.get(BASE_URL + '/account', headers={'X-API-Key': os.environ['NEXUS_API_KEY']})", zipUpload: "curl -X POST -H 'X-API-Key: '$NEXUS_API_KEY -H 'Content-Type: application/zip' -H 'X-Project-Name: my-bot' --data-binary @bot.zip ${baseOf(req)}/v1/uploads/zip" } });
 app.get('/v1/docs', (req, res) => res.json(DEV_API_DOC(req)));
 app.get('/v1/openapi.json', (req, res) => res.json({ openapi: '3.0.3', info: { title: 'NEXUS HOST Developer API', version: '1.0.0', description: 'Customer-scoped API for external hosting panels, bot platforms, and mobile clients.' }, servers: [{ url: `${baseOf(req)}/v1` }], security: [{ apiKey: [] }], components: { securitySchemes: { apiKey: { type: 'apiKey', in: 'header', name: 'X-API-Key', description: 'Use a customer API key beginning with nx_live_.' }, bearer: { type: 'http', scheme: 'bearer', description: 'The same nx_live_ key may be sent as a Bearer token.' } } }, paths: { '/account': { get: { summary: 'Read the authenticated account', security: [{ apiKey: [] }], responses: { 200: { description: 'Account details' }, 401: { description: 'Invalid or missing API key' } } } }, '/projects': { get: { summary: 'List customer projects', security: [{ apiKey: [] }], responses: { 200: { description: 'Project list' } } }, post: { summary: 'Create and deploy a GitHub project', security: [{ apiKey: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['repo', 'name'], properties: { repo: { type: 'string', example: 'owner/repository' }, name: { type: 'string' }, kind: { type: 'string', enum: ['static', 'service'] }, branch: { type: 'string' }, startCmd: { type: 'string' }, autoDeploy: { type: 'boolean', default: true } } } } } }, responses: { 201: { description: 'Project queued for deployment' } } } }, '/projects/{id}/auto-redeploy': { patch: { summary: 'Enable or disable automatic GitHub redeploys', security: [{ apiKey: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['enabled'], properties: { enabled: { type: 'boolean' } } } } } }, responses: { 200: { description: 'Updated project settings' }, 401: { description: 'Invalid or missing API key' }, 404: { description: 'Project not found' } } } }, '/projects/{id}/deploy': { post: { summary: 'Redeploy a project', security: [{ apiKey: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Deployment queued' } } } }, '/domains': { get: { summary: 'List registered customer domains', security: [{ apiKey: [] }], responses: { 200: { description: 'Registered domains' } } } }, '/domains/search': { get: { summary: 'Search live domain availability and price', security: [{ apiKey: [] }], parameters: [{ name: 'domain', in: 'query', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'Registrar quote' }, 503: { description: 'Registrar not configured' } } } }, '/domains/purchase': { post: { summary: 'Initialize Paystack checkout for a domain', security: [{ apiKey: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['domain'], properties: { domain: { type: 'string' }, years: { type: 'integer', minimum: 1, maximum: 10 }, privacy: { type: 'boolean' } } } } } }, responses: { 201: { description: 'Paystack checkout URL' } } } }, '/domains/{id}/connect': { post: { summary: 'Connect a registered domain to an owned project', security: [{ apiKey: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['projectId'], properties: { projectId: { type: 'string' } } } } } }, responses: { 200: { description: 'Domain connection result' } } } }, '/uploads/zip': { post: { summary: 'Upload and deploy a ZIP project', security: [{ apiKey: [] }], parameters: [{ name: 'X-Project-Name', in: 'header', schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } }, responses: { 201: { description: 'Project queued for deployment' } } } }, '/bots': { get: { summary: 'List customer bots', security: [{ apiKey: [] }], responses: { 200: { description: 'Bot list' } } }, post: { summary: 'Deploy a customer-owned bot repository', security: [{ apiKey: [] }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['name', 'repo'], properties: { name: { type: 'string' }, repo: { type: 'string', example: 'owner/my-bot' }, githubUrl: { type: 'string' }, branch: { type: 'string' }, installCmd: { type: 'string', example: 'npm install' }, startCmd: { type: 'string', example: 'npm start' }, imageUrl: { type: 'string', format: 'uri' }, pairUrl: { type: 'string', format: 'uri' }, env: { type: 'array', items: { type: 'object' } } } } } } }, responses: { 201: { description: 'Bot queued for deployment' } } } }, '/bots/{id}/{action}': { post: { summary: 'Control a bot', security: [{ apiKey: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'action', in: 'path', required: true, schema: { type: 'string', enum: ['start', 'stop', 'restart', 'redeploy', 'terminate'] } }], responses: { 200: { description: 'Bot action accepted' } } } } } }));
-app.post('/v1/auth/login', authLimit, async (req, res) => { const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || ''); const u = db.users.find(x => x.email === email); if (!u || !u.passHash || !(await bcrypt.compare(password, u.passHash)) || u.blocked) throw new HttpError(401, 'Invalid email or password'); res.json({ token: tokenFor(u), user: publicUser(u) }); });
+app.post('/v1/auth/login', authLimit, async (req, res) => { const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || ''); if (password.length < 6) throw bad('Password must be at least 6 characters'); const u = db.users.find(x => x.email === email); if (!u || !u.passHash || !(await bcrypt.compare(password, u.passHash)) || u.blocked) throw new HttpError(401, 'Invalid email or password'); res.json({ token: tokenFor(u), user: publicUser(u) }); });
 app.get('/v1/keys', auth, (req, res) => res.json(db.apiKeys.filter(k => k.userId === req.user.id).map(apiKeyView)));
 app.post('/v1/keys', auth, (req, res) => { const result = issueApiKey(req.user, req.body.name, req.body.scopes); res.status(201).json({ warning: 'Store this secret now. It will never be shown again.', key: result }); });
 app.delete('/v1/keys/:id', auth, (req, res) => { const k = db.apiKeys.find(x => x.id === req.params.id && x.userId === req.user.id); if (!k) throw new HttpError(404, 'API key not found'); k.revokedAt = now(); audit(req.user.id, 'api_key.revoked', { keyId: k.id }); res.json({ ok: true }); });
@@ -898,7 +858,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 (async () => {
   try { await init(); } catch (e) { console.error('Could not connect to the database:', e.message); process.exit(1); }
   console.log('Database: ' + (process.env.MONGODB_URI ? 'MongoDB' : 'local JSON file (NOT persistent on Render free - set MONGODB_URI)'));
-  console.log('Mail: ' + mailMode + ' | email verification: ' + (requireVerify() ? 'REQUIRED' : 'off') + ' | GitHub OAuth: ' + (GH_ID && GH_SECRET ? 'configured' : 'NOT configured') + ' | static storage: ' + E.storeMode());
+  console.log('Email verification: disabled | GitHub OAuth: ' + (GH_ID && GH_SECRET ? 'configured' : 'NOT configured') + ' | static storage: ' + E.storeMode());
   if (ADMIN_ENV) console.log('Admin password: set via ADMIN_PASSWORD'); else console.warn('ADMIN PASSWORD (temporary, changes on every restart): ' + ADMIN_PASSWORD + '  <- set ADMIN_PASSWORD to choose your own');
   const server = app.listen(PORT, () => { console.log('ADEZ NEXUS HOST v2 listening on ' + PORT); E.boot(); autoDeployRepositories().catch(e => console.error('initial auto deploy check failed:', e.message)); });
   setInterval(E.enforce, 60000).unref();
