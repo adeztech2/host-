@@ -7,11 +7,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { db, save, DATA } = require('./db');
+const { spawnJob, prepareDir } = require('./sandbox');
 
 const DAY = 86400000, GB = 1024 ** 3;
 const WORK = path.join(DATA, 'work'), STATIC = path.join(DATA, 'static'), NPM_CACHE = path.join(DATA, 'npm-cache');
 [WORK, STATIC, NPM_CACHE].forEach(d => fs.mkdirSync(d, { recursive: true }));
-const BUILD_CONCURRENCY = Math.max(1, Number(process.env.BUILD_CONCURRENCY) || 1);
+const BUILD_CONCURRENCY = Number(process.env.BUILD_CONCURRENCY || 1);
 const MEM_MB = Number(process.env.SERVICE_MEMORY_MB || 384);
 
 /* ---------- billing / quota helpers (shared with server.js) ---------- */
@@ -145,26 +146,8 @@ async function storeGet(p, rel) { // -> { stream, size, type } | null
 }
 
 /* ---------- running commands ---------- */
-function readRepoEnv(dir) {
-  const file = path.join(dir, '.env');
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return {}; }
-  const out = {};
-  for (const raw of String(text).split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const match = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
-    if (!match) continue;
-    let value = match[2].trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
-    out[match[1]] = value;
-  }
-  return out;
-}
-const REPO_ENV_RESERVED = new Set(['PATH', 'HOME', 'CI', 'NODE_ENV', 'PORT', 'HOST', 'NODE_OPTIONS', 'npm_config_cache', 'npm_config_fund', 'npm_config_audit', 'npm_config_update_notifier']);
 function buildEnv(p, dir, runtime, port) {
   const e = { PATH: process.env.PATH, HOME: dir, CI: 'true', FORCE_COLOR: '0', npm_config_cache: NPM_CACHE, npm_config_fund: 'false', npm_config_audit: 'false', npm_config_update_notifier: 'false' };
-  if (p.kind === 'service' || p.botTemplateId) for (const [key, value] of Object.entries(readRepoEnv(dir))) if (!REPO_ENV_RESERVED.has(key)) e[key] = value;
   for (const v of p.env || []) if (v && v.key) e[v.key] = String(v.value ?? '');
   if (runtime) { e.NODE_ENV = 'production'; e.PORT = String(port); e.HOST = '0.0.0.0'; e.NODE_OPTIONS = `--max-old-space-size=${MEM_MB}`; }
   return e;
@@ -172,7 +155,7 @@ function buildEnv(p, dir, runtime, port) {
 function sh(cmd, { cwd, env, id, timeoutMs }) {
   return new Promise(resolve => {
     log(id, '$ ' + cmd);
-    const child = spawn('sh', ['-c', cmd], { cwd, env, detached: true });
+    const child = spawnJob('sh', ['-c', cmd], { cwd, env, detached: true, id });
     const t = setTimeout(() => { log(id, `✖ Timed out after ${Math.round(timeoutMs / 60000)} minutes`); killTree(child, 'SIGKILL'); }, timeoutMs);
     child.stdout.on('data', d => log(id, d)); child.stderr.on('data', d => log(id, d));
     child.on('error', e => { clearTimeout(t); log(id, 'Error: ' + e.message); resolve(1); });
@@ -187,7 +170,7 @@ function gitClone(p, token, dest) {
     if (p.branch) args.push('--branch', p.branch);
     args.push(url, dest);
     log(p.id, `$ git clone --depth 1 ${p.branch ? '--branch ' + p.branch + ' ' : ''}${plain}`);
-    const c = spawn('git', args, { env: { PATH: process.env.PATH, HOME: WORK, GIT_TERMINAL_PROMPT: '0' } });
+    const c = spawnJob('git', args, { cwd: path.dirname(dest), env: { GIT_TERMINAL_PROMPT: '0', HOME: '/tmp' }, detached: false, id: p.id });
     c.stdout.on('data', d => log(p.id, d)); c.stderr.on('data', d => log(p.id, d));
     c.on('error', e => { log(p.id, 'Error: ' + e.message); resolve(1); });
     c.on('close', code => resolve(code === null ? 1 : code));
@@ -221,7 +204,7 @@ async function startService(p) {
   stopService(p.id);
   const port = await freePort();
   ports.set(p.id, port);
-  const child = spawn('sh', ['-c', p.startCmd], { cwd: p.dir, env: buildEnv(p, p.dir, true, port), detached: true });
+  const child = spawnJob('sh', ['-c', p.startCmd], { cwd: p.dir, env: buildEnv(p, p.dir, true, port), detached: true, id: p.id });
   child._started = now();
   procs.set(p.id, child);
   log(p.id, `$ ${p.startCmd}   (PORT=${port})`);
@@ -279,22 +262,16 @@ async function runDeploy(p) {
   const id = p.id, owner = db.users.find(u => u.id === p.userId);
   const token = owner && owner.ghToken ? decrypt(owner.ghToken) : null;
   const dir = path.join(WORK, id, 'd' + Date.now());
-  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  prepareDir(path.dirname(dir), p.id);
   logBufs.set(id, []); p.lastError = null; setStatus(p, 'building');
-  log(id, `▲ Deploying ${p.sourceDir ? 'uploaded ZIP' : (p.repo || p.repoUrl)} (${p.branch || 'default branch'})`);
+  log(id, `▲ Deploying ${p.repo || p.repoUrl} (${p.branch || 'default branch'})`);
   const quotaCheck = size => {
     if (!owner) return;
     const used = usageBytes(owner.id) - (p.sizeBytes || 0), q = quotaBytes(owner);
     if (used + size > q) throw new Error(`Storage limit reached: this project needs ${fmt(size)} but you only have ${fmt(Math.max(0, q - used))} left (limit ${(q / GB).toFixed(1)} GB).`);
   };
   try {
-    if (p.sourceDir) {
-      const source = path.resolve(p.sourceDir);
-      if (!source.startsWith(path.resolve(WORK) + path.sep) || !fs.existsSync(source)) throw new Error('Uploaded project source is unavailable.');
-      fs.cpSync(source, dir, { recursive: true, dereference: false });
-      log(id, '▲ Using uploaded ZIP project source');
-    } else if (await gitClone(p, token, dir) !== 0) throw new Error('Could not clone the repository. Check the name and branch. For private repositories, connect GitHub first.');
-    if ((p.kind === 'service' || p.botTemplateId) && fs.existsSync(path.join(dir, '.env'))) log(id, '▲ Loaded .env from the repository for this deployment');
+    if (await gitClone(p, token, dir) !== 0) throw new Error('Could not clone the repository. Check the name and branch. For private repositories, connect GitHub first.');
     rmrf(path.join(dir, '.git'));
     const env = buildEnv(p, dir, false);
     if (p.installCmd && await sh(p.installCmd, { cwd: dir, env, id, timeoutMs: 15 * 60000 }) !== 0) throw new Error('The install command failed.');
