@@ -6,7 +6,7 @@
 <title>ADEZ NEXUS HOST — Ship without the server room</title>
 <meta name="theme-color" content="#000000" />
 <link rel="manifest" href="/manifest.webmanifest" />
-<link rel="icon" type="image/png" href="/adez-tech-mark.png" />
+<link rel="icon" type="image/jpeg" href="/adez-tech-official.jpg" />
 <meta name="description" content="ADEZ NEXUS HOST gives builders a clean path from GitHub to production — with live logs, managed deployments, and simple M-Pesa billing.">
 <script>
   tailwind = { config: { darkMode: 'class' } };
@@ -421,7 +421,7 @@ const btn2 = 'nexus-btn-secondary';
 const btnDanger = 'nexus-btn-danger';
 const card = 'nexus-card';
 const lbl = 'nexus-label';
-const logo = `<img src="/adez-tech-mark.png" alt="ADEZ NEXUS HOST powered by ADEZ TECH" width="34" height="34" loading="eager">`;
+const logo = `<img src="/adez-tech-official.jpg" alt="ADEZ TECH official logo" width="34" height="34" loading="eager">`;
 const domain = () => cfg.baseDomain || 'mtaanihost.dev';
 
 function toast(msg, bad) {
@@ -975,7 +975,7 @@ function headerHtml(mode) {
     ];
     return items;
   }
-  function sidebarHtml(path,q){return `<aside id="appSidebar" class="nexus-sidebar" aria-label="Customer navigation"><div class="nexus-sidebar-brand"><img class="nexus-sidebar-logo-full" src="/adez-tech-logo.png" alt="ADEZ TECH official logo"><span class="nexus-sidebar-brand-copy"><small>ADEZ TECH</small><strong>ADEZ NEXUS HOST</strong></span></div>${customerNav(path,q).map(([group,items])=>`<section class="side-group"><div class="nexus-sidebar-label">${group}</div>${items.map(([href,icon,label,active])=>`<a class="nexus-sidebar-link ${active?'active':''}" href="${href}" ${href.startsWith('https:')?'target="_blank" rel="noopener"':''} onclick="closeSidebar()"><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span></a>`).join('')}</section>`).join('')}<div class="side-spacer"></div>${storageBar()}</aside>`;}
+  function sidebarHtml(path,q){return `<aside id="appSidebar" class="nexus-sidebar" aria-label="Customer navigation"><div class="nexus-sidebar-brand"><img class="nexus-sidebar-logo-full" src="/adez-tech-official.jpg" alt="ADEZ TECH official logo"><span class="nexus-sidebar-brand-copy"><small>ADEZ TECH</small><strong>ADEZ NEXUS HOST</strong></span></div>${customerNav(path,q).map(([group,items])=>`<section class="side-group"><div class="nexus-sidebar-label">${group}</div>${items.map(([href,icon,label,active])=>`<a class="nexus-sidebar-link ${active?'active':''}" href="${href}" ${href.startsWith('https:')?'target="_blank" rel="noopener"':''} onclick="closeSidebar()"><i data-lucide="${icon}" aria-hidden="true"></i><span>${label}</span></a>`).join('')}</section>`).join('')}<div class="side-spacer"></div>${storageBar()}</aside>`;}
 function toggleConsolePop(e,id){e.stopPropagation();const p=$('#'+id);const was=p?.classList.contains('hidden');document.querySelectorAll('.nexus-popover').forEach(x=>x.classList.add('hidden'));if(was)p?.classList.remove('hidden');}
 function toggleMobileSearch(e){if(innerWidth>850)return;e.stopPropagation();const f=e.currentTarget.closest('.nexus-global-search');f.classList.toggle('open');if(f.classList.contains('open'))setTimeout(()=>$('#consoleSearch')?.focus(),0);}
 document.addEventListener('click',e=>{if(!e.target.closest('.nexus-pop-wrap'))document.querySelectorAll('.nexus-popover').forEach(x=>x.classList.add('hidden'));});

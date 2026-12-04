@@ -10,15 +10,15 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/adez-tech-logo.png",
+      "src": "/adez-tech-official.jpg",
       "sizes": "681x664",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     },
     {
-      "src": "/adez-tech-mark.png",
-      "sizes": "600x410",
-      "type": "image/png",
+      "src": "/adez-tech-official.jpg",
+      "sizes": "681x664",
+      "type": "image/jpeg",
       "purpose": "any"
     }
   ]

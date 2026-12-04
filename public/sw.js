@@ -1,5 +1,5 @@
-const CACHE_NAME = 'adez-nexus-host-shell-v1';
-const SHELL = ['/','/index.html','/manifest.webmanifest','/adez-tech-logo.png','/adez-tech-mark.png'];
+const CACHE_NAME = 'adez-nexus-host-shell-v2';
+const SHELL = ['/','/index.html','/manifest.webmanifest','/adez-tech-official.jpg'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
