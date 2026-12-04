@@ -1,6 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
+const AdmZip = require('adm-zip');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
@@ -636,6 +638,105 @@ app.post('/api/admin/projects/:id/suspend', adminAuth, (req, res) => { // suspen
 app.delete('/api/admin/projects/:id', adminAuth, async (req, res) => {
   const p = anyProject(req); await E.removeProject(p); db.projects = db.projects.filter(x => x.id !== p.id); save(); res.json({ ok: true });
 });
+
+
+/* ---------- versioned developer API (shared by web and mobile clients) ---------- */
+const API_SCOPES = ['account:read', 'projects:read', 'projects:write', 'bots:read', 'bots:write', 'files:write', 'webhooks:write', 'domains:read', 'domains:write'];
+const apiHash = value => crypto.createHash('sha256').update(String(value)).digest('hex');
+const apiPrefix = value => String(value).slice(0, 18);
+const apiKeyView = k => ({ id: k.id, name: k.name, prefix: k.prefix, scopes: k.scopes, createdAt: k.createdAt, lastUsedAt: k.lastUsedAt || null, revokedAt: k.revokedAt || null });
+function audit(userId, action, meta = {}) {
+  db.auditLogs.push({ id: uid(), userId: userId || null, action, meta, at: now() });
+  if (db.auditLogs.length > 5000) db.auditLogs.splice(0, db.auditLogs.length - 5000);
+  save();
+}
+function requireScope(scope) {
+  return (req, res, next) => {
+    if (!req.apiKey.scopes.includes(scope)) return res.status(403).json({ error: `API key lacks ${scope} permission` });
+    next();
+  };
+}
+function apiAuth(req, res, next) {
+  const raw = String(req.get('x-api-key') || '').trim() || (String(req.get('authorization') || '').startsWith('Bearer nx_') ? String(req.get('authorization')).slice(7) : '');
+  const key = raw && db.apiKeys.find(k => !k.revokedAt && safeEq(k.hash, apiHash(raw)));
+  if (!key) return res.status(401).json({ error: 'Valid NEXUS API key required' });
+  const hitKey = `v1:${key.id}`, h = hits.get(hitKey) || { c: 0, r: now() + 60000 };
+  if (now() > h.r) { h.c = 0; h.r = now() + 60000; }
+  if (++h.c > Number(process.env.API_RATE_LIMIT || 120)) return res.status(429).json({ error: 'API rate limit exceeded', retryAfterSeconds: Math.ceil((h.r - now()) / 1000) });
+  const user = db.users.find(u => u.id === key.userId);
+  if (!user || user.blocked) return res.status(401).json({ error: 'Account unavailable' });
+  key.lastUsedAt = now(); req.apiKey = key; req.user = user;
+  const started = now();
+  res.on('finish', () => {
+    db.requestLogs.push({ id: uid(), keyId: key.id, userId: user.id, method: req.method, path: req.originalUrl, status: res.statusCode, durationMs: now() - started, at: now() });
+    if (db.requestLogs.length > 10000) db.requestLogs.splice(0, db.requestLogs.length - 10000);
+    save();
+  });
+  next();
+}
+function issueApiKey(user, name, scopes) {
+  const requested = Array.isArray(scopes) ? scopes.map(String).filter(x => API_SCOPES.includes(x)) : [];
+  const secret = `nx_live_${crypto.randomBytes(28).toString('base64url')}`;
+  const row = { id: uid(), userId: user.id, name: String(name || 'API key').trim().slice(0, 80) || 'API key', prefix: apiPrefix(secret), hash: apiHash(secret), scopes: requested.length ? [...new Set(requested)] : ['account:read', 'projects:read', 'projects:write', 'bots:read', 'bots:write'], createdAt: now(), lastUsedAt: null, revokedAt: null };
+  db.apiKeys.push(row); audit(user.id, 'api_key.created', { keyId: row.id, scopes: row.scopes });
+  return { ...apiKeyView(row), secret };
+}
+function webhookEventPayload(event, data) { return { id: uid(), event, createdAt: now(), data }; }
+async function deliverWebhook(endpoint, event) {
+  const body = JSON.stringify(event), secret = E.decrypt(endpoint.secretEnc) || '';
+  const delivery = { id: uid(), webhookId: endpoint.id, eventId: event.id, event: event.event, attempts: 0, status: 'pending', createdAt: now(), nextRetryAt: now() };
+  db.webhookDeliveries.push(delivery); save();
+  try {
+    const response = await fetch(endpoint.url, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'NexusHost-Webhooks/1.0', 'x-nexus-event': event.event, 'x-nexus-signature': 'sha256=' + crypto.createHmac('sha256', secret).update(body).digest('hex') }, body, redirect: 'error' });
+    delivery.attempts++; delivery.status = response.ok ? 'delivered' : 'retry'; delivery.httpStatus = response.status; delivery.nextRetryAt = response.ok ? null : now() + Math.min(3600000, 30000 * (2 ** delivery.attempts));
+  } catch (e) { delivery.attempts++; delivery.status = 'retry'; delivery.error = e.message.slice(0, 200); delivery.nextRetryAt = now() + Math.min(3600000, 30000 * (2 ** delivery.attempts)); }
+  save();
+}
+function emitWebhook(userId, event, data) {
+  const payload = webhookEventPayload(event, data);
+  db.webhooks.filter(w => w.userId === userId && w.active !== false && w.events.includes(event)).forEach(w => deliverWebhook(w, payload));
+}
+setInterval(() => {
+  db.webhookDeliveries.filter(d => d.status === 'retry' && d.nextRetryAt && d.nextRetryAt <= now() && d.attempts < 6).forEach(d => { const w = db.webhooks.find(x => x.id === d.webhookId); if (w) deliverWebhook(w, webhookEventPayload(d.event, { retryOf: d.eventId })); else d.status = 'failed'; });
+}, 30000).unref();
+
+app.get('/v1/docs', (req, res) => res.json({ name: 'NEXUS HOST Developer API', version: '1', baseUrl: `${baseOf(req)}/v1`, authentication: 'Send X-API-Key: nx_live_…', scopes: API_SCOPES, endpoints: { account: ['GET /account', 'GET /account/balance'], keys: ['GET /keys', 'POST /keys', 'DELETE /keys/:id'], projects: ['GET /projects', 'POST /projects', 'GET /projects/:id', 'POST /projects/:id/deploy', 'GET /projects/:id/logs'], bots: ['GET /bots', 'POST /bots/:id/start', 'POST /bots/:id/stop', 'POST /bots/:id/restart', 'DELETE /bots/:id'], files: ['POST /uploads/zip'], webhooks: ['GET /webhooks', 'POST /webhooks', 'DELETE /webhooks/:id'], domains: ['GET /domains/search', 'POST /domains/purchase'] }, examples: { javascript: "fetch('/v1/account', { headers: { 'X-API-Key': process.env.NEXUS_API_KEY } })", python: "requests.get(BASE + '/account', headers={'X-API-Key': os.environ['NEXUS_API_KEY']})", php: "curl_setopt($ch, CURLOPT_HTTPHEADER, ['X-API-Key: '.$_ENV['NEXUS_API_KEY']]);" } }));
+app.post('/v1/auth/login', authLimit, async (req, res) => { const email = String(req.body.email || '').trim().toLowerCase(), password = String(req.body.password || ''); const u = db.users.find(x => x.email === email); if (!u || !u.passHash || !(await bcrypt.compare(password, u.passHash)) || u.blocked) throw new HttpError(401, 'Invalid email or password'); res.json({ token: tokenFor(u), user: publicUser(u) }); });
+app.get('/v1/keys', auth, (req, res) => res.json(db.apiKeys.filter(k => k.userId === req.user.id).map(apiKeyView)));
+app.post('/v1/keys', auth, (req, res) => { const result = issueApiKey(req.user, req.body.name, req.body.scopes); res.status(201).json({ warning: 'Store this secret now. It will never be shown again.', key: result }); });
+app.delete('/v1/keys/:id', auth, (req, res) => { const k = db.apiKeys.find(x => x.id === req.params.id && x.userId === req.user.id); if (!k) throw new HttpError(404, 'API key not found'); k.revokedAt = now(); audit(req.user.id, 'api_key.revoked', { keyId: k.id }); res.json({ ok: true }); });
+app.get('/v1/account', apiAuth, requireScope('account:read'), (req, res) => res.json(publicUser(req.user)));
+app.get('/v1/account/balance', apiAuth, requireScope('account:read'), (req, res) => res.json({ currency: 'KES', paidUntil: req.user.paidUntil || 0, status: userStatus(req.user), transactions: db.payments.filter(x => x.userId === req.user.id).map(x => ({ reference: x.reference, amount: x.amount, currency: x.currency, at: x.at })) }));
+app.get('/v1/projects', apiAuth, requireScope('projects:read'), (req, res) => res.json(db.projects.filter(x => x.userId === req.user.id).map(projectView)));
+app.post('/v1/projects', apiAuth, requireScope('projects:write'), (req, res) => { const b = req.body || {}; canDeploy(req.user); if (db.projects.filter(x => x.userId === req.user.id).length >= MAX_PROJECTS) throw bad(`Maximum projects: ${MAX_PROJECTS}`); let repo = String(b.repo || '').trim(); const m = String(b.githubUrl || '').trim().match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/); if (!repo && m) repo = `${m[1]}/${m[2]}`; if (!REPO_RE.test(repo)) throw bad('Choose a repository (owner/name) or paste its GitHub URL'); const branch = String(b.branch || '').trim(); if (branch && !BRANCH_RE.test(branch)) throw bad('Invalid branch name'); const kind = b.kind === 'service' ? 'service' : 'static'; const name = String(b.name || repo.split('/')[1]).trim().slice(0, 40); if (!name) throw bad('Enter a project name'); const project = { id: uid(), userId: req.user.id, name, slug: slugify(b.slug || name), kind, repo, branch, framework: String(b.framework || '').slice(0, 40), installCmd: cmd(b.installCmd), buildCmd: cmd(b.buildCmd), startCmd: cmd(b.startCmd), outputDir: cmd(b.outputDir), exposeWeb: kind === 'service' ? b.exposeWeb !== false : false, env: cleanEnv(b.env || []), status: 'queued', desired: 'running', createdAt: now() }; if (kind === 'service' && !project.startCmd) throw bad('A start command is required for services'); db.projects.push(project); save(); E.enqueueDeploy(project); audit(req.user.id, 'project.created', { projectId: project.id, source: 'api' }); emitWebhook(req.user.id, 'hosting.deployment.started', { projectId: project.id }); res.status(201).json(projectView(project)); });
+app.get('/v1/projects/:id', apiAuth, requireScope('projects:read'), (req, res) => { const p = db.projects.find(x => x.id === req.params.id && x.userId === req.user.id); if (!p) throw new HttpError(404, 'Project not found'); res.json(projectView(p)); });
+app.post('/v1/projects/:id/deploy', apiAuth, requireScope('projects:write'), (req, res) => { const p = db.projects.find(x => x.id === req.params.id && x.userId === req.user.id); if (!p) throw new HttpError(404, 'Project not found'); canDeploy(req.user, p); E.enqueueDeploy(p); emitWebhook(req.user.id, 'hosting.deployment.started', { projectId: p.id }); res.json(projectView(p)); });
+app.get('/v1/projects/:id/logs', apiAuth, requireScope('projects:read'), (req, res) => { const p = db.projects.find(x => x.id === req.params.id && x.userId === req.user.id); if (!p) throw new HttpError(404, 'Project not found'); res.json({ status: projectView(p).status, lines: E.getLogs(p) }); });
+app.get('/v1/bots', apiAuth, requireScope('bots:read'), (req, res) => res.json(db.botDeployments.filter(x => x.userId === req.user.id).map(botView)));
+app.post('/v1/bots/:id/:action', apiAuth, requireScope('bots:write'), async (req, res) => { const b = db.botDeployments.find(x => x.id === req.params.id && x.userId === req.user.id); if (!b) throw new HttpError(404, 'Bot deployment not found'); const p = db.projects.find(x => x.id === b.projectId); if (!p) throw new HttpError(404, 'Runtime not found'); if (req.params.action === 'stop') { p.desired = 'stopped'; E.stopService(p.id); E.setStatus(p, 'stopped'); } else if (['start', 'restart'].includes(req.params.action)) { canDeploy(req.user); p.desired = 'running'; if (req.params.action === 'restart') E.stopService(p.id); E.resumeProject(p); } else if (req.params.action === 'redeploy') { canDeploy(req.user); E.enqueueDeploy(p); } else if (req.params.action === 'terminate') { await E.removeProject(p); db.projects = db.projects.filter(x => x.id !== p.id); db.botDeployments = db.botDeployments.filter(x => x.id !== b.id); } else throw bad('Unsupported bot action'); b.updatedAt = now(); save(); emitWebhook(req.user.id, `bot.${req.params.action}`, { botId: b.id, projectId: p.id }); res.json({ ok: true, bot: botView(b) }); });
+app.post('/v1/uploads/zip', apiAuth, requireScope('files:write'), express.raw({ type: ['application/zip', 'application/octet-stream'], limit: process.env.MAX_UPLOAD_BYTES || '50mb' }), (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) throw bad('Send a ZIP file as the request body');
+  if (db.projects.filter(x => x.userId === req.user.id).length >= MAX_PROJECTS) throw bad(`Maximum projects: ${MAX_PROJECTS}`);
+  const id = uid(), source = path.join(E.WORK, id, 'source'); fs.mkdirSync(source, { recursive: true });
+  try {
+    const zip = new AdmZip(req.body), entries = zip.getEntries(); let total = 0;
+    if (!entries.length || entries.length > 10000) throw bad('ZIP must contain between 1 and 10,000 files');
+    for (const entry of entries) { const n = String(entry.entryName).replaceAll('\\', '/'); if (!n || n.startsWith('/') || n.split('/').includes('..') || n.includes('\0')) throw bad('ZIP contains an unsafe path'); total += Number(entry.header?.size || 0); if (total > 500 * 1024 * 1024) throw bad('ZIP expands beyond the 500 MB safety limit'); if (!entry.isDirectory) { const dest = path.resolve(source, n); if (!dest.startsWith(source + path.sep)) throw bad('ZIP contains an unsafe path'); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.writeFileSync(dest, entry.getData(), { mode: 0o640 }); } }
+    const pkgPath = path.join(source, 'package.json'); let pkg = null; try { pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')); } catch {}
+    const detected = E.detectConfig(pkg, entries.map(e => e.entryName)); const name = String(req.get('x-project-name') || req.body?.name || 'Uploaded project').trim().slice(0, 40) || 'Uploaded project';
+    const project = { id, userId: req.user.id, name, slug: `${slugify(name)}-${id.slice(0, 6)}`, kind: detected.kind, sourceDir: source, framework: detected.framework, installCmd: detected.installCmd, buildCmd: detected.buildCmd, startCmd: detected.startCmd, outputDir: detected.outputDir, exposeWeb: !!detected.exposeWeb, env: [], status: 'queued', desired: 'running', createdAt: now() };
+    db.projects.push(project); save(); E.enqueueDeploy(project); audit(req.user.id, 'project.uploaded', { projectId: id, files: entries.length, bytes: req.body.length }); emitWebhook(req.user.id, 'hosting.deployment.started', { projectId: id }); res.status(201).json(projectView(project));
+  } catch (e) { fs.rmSync(path.join(E.WORK, id), { recursive: true, force: true }); throw e; }
+});
+app.get('/v1/webhooks', apiAuth, requireScope('webhooks:write'), (req, res) => res.json(db.webhooks.filter(x => x.userId === req.user.id).map(x => ({ id: x.id, url: x.url, events: x.events, active: x.active !== false, createdAt: x.createdAt }))));
+app.post('/v1/webhooks', apiAuth, requireScope('webhooks:write'), (req, res) => { let url; try { url = new URL(String(req.body.url || '')); } catch { throw bad('Webhook URL must be valid'); } if (url.protocol !== 'https:' && process.env.NODE_ENV === 'production') throw bad('Production webhooks must use HTTPS'); const events = Array.isArray(req.body.events) ? req.body.events.map(String).filter(x => /^([a-z]+\.)+[a-z]+$/.test(x)).slice(0, 30) : []; if (!events.length) throw bad('At least one webhook event is required'); const secret = `whsec_${crypto.randomBytes(24).toString('base64url')}`, row = { id: uid(), userId: req.user.id, url: url.toString(), events, active: true, secretEnc: E.encrypt(secret), createdAt: now() }; db.webhooks.push(row); audit(req.user.id, 'webhook.created', { webhookId: row.id }); res.status(201).json({ id: row.id, url: row.url, events: row.events, secret }); });
+app.delete('/v1/webhooks/:id', apiAuth, requireScope('webhooks:write'), (req, res) => { const w = db.webhooks.find(x => x.id === req.params.id && x.userId === req.user.id); if (!w) throw new HttpError(404, 'Webhook not found'); w.active = false; save(); res.json({ ok: true }); });
+app.get('/v1/domains/search', apiAuth, requireScope('domains:read'), (req, res) => { if (!process.env.REGISTRAR_API_URL) return res.status(503).json({ error: 'Domain registrar integration is not configured' }); res.status(501).json({ error: 'Registrar adapter is configured but not implemented for the selected provider' }); });
+app.post('/v1/domains/purchase', apiAuth, requireScope('domains:write'), (req, res) => { if (!process.env.REGISTRAR_API_URL) return res.status(503).json({ error: 'Domain registrar integration is not configured' }); res.status(501).json({ error: 'Registrar adapter is configured but not implemented for the selected provider' }); });
+app.get('/v1/usage', apiAuth, requireScope('account:read'), (req, res) => res.json({ requests: db.requestLogs.filter(x => x.userId === req.user.id).slice(-1000), audit: db.auditLogs.filter(x => x.userId === req.user.id).slice(-1000) }));
+app.post('/v1/devices', apiAuth, requireScope('account:read'), (req, res) => { const token = String(req.body.token || '').trim(); if (!token || token.length > 512) throw bad('A valid push token is required'); let d = db.pushDevices.find(x => x.userId === req.user.id && x.token === token); if (!d) { d = { id: uid(), userId: req.user.id, token, platform: String(req.body.platform || 'android').slice(0, 30), createdAt: now(), updatedAt: now() }; db.pushDevices.push(d); } else d.updatedAt = now(); save(); res.status(201).json({ ok: true, deviceId: d.id, remoteDeliveryConfigured: !!process.env.EXPO_ACCESS_TOKEN }); });
+app.delete('/v1/devices/:id', apiAuth, requireScope('account:read'), (req, res) => { db.pushDevices = db.pushDevices.filter(x => !(x.id === req.params.id && x.userId === req.user.id)); save(); res.json({ ok: true }); });
+app.post('/v1/mobile/devices', auth, (req, res) => { const token = String(req.body.token || '').trim(); if (!token || token.length > 512) throw bad('A valid push token is required'); let d = db.pushDevices.find(x => x.userId === req.user.id && x.token === token); if (!d) { d = { id: uid(), userId: req.user.id, token, platform: String(req.body.platform || 'android').slice(0, 30), createdAt: now(), updatedAt: now() }; db.pushDevices.push(d); } else d.updatedAt = now(); save(); res.status(201).json({ ok: true, deviceId: d.id, remoteDeliveryConfigured: !!process.env.EXPO_ACCESS_TOKEN }); });
 
 /* ---------- frontend + errors ---------- */
 app.get('/admin', (req, res) => res.redirect('/#/admin')); // short address for the admin panel

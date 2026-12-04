@@ -263,14 +263,19 @@ async function runDeploy(p) {
   const dir = path.join(WORK, id, 'd' + Date.now());
   fs.mkdirSync(path.dirname(dir), { recursive: true });
   logBufs.set(id, []); p.lastError = null; setStatus(p, 'building');
-  log(id, `▲ Deploying ${p.repo || p.repoUrl} (${p.branch || 'default branch'})`);
+  log(id, `▲ Deploying ${p.sourceDir ? 'uploaded ZIP' : (p.repo || p.repoUrl)} (${p.branch || 'default branch'})`);
   const quotaCheck = size => {
     if (!owner) return;
     const used = usageBytes(owner.id) - (p.sizeBytes || 0), q = quotaBytes(owner);
     if (used + size > q) throw new Error(`Storage limit reached: this project needs ${fmt(size)} but you only have ${fmt(Math.max(0, q - used))} left (limit ${(q / GB).toFixed(1)} GB).`);
   };
   try {
-    if (await gitClone(p, token, dir) !== 0) throw new Error('Could not clone the repository. Check the name and branch. For private repositories, connect GitHub first.');
+    if (p.sourceDir) {
+      const source = path.resolve(p.sourceDir);
+      if (!source.startsWith(path.resolve(WORK) + path.sep) || !fs.existsSync(source)) throw new Error('Uploaded project source is unavailable.');
+      fs.cpSync(source, dir, { recursive: true, dereference: false });
+      log(id, '▲ Using uploaded ZIP project source');
+    } else if (await gitClone(p, token, dir) !== 0) throw new Error('Could not clone the repository. Check the name and branch. For private repositories, connect GitHub first.');
     rmrf(path.join(dir, '.git'));
     const env = buildEnv(p, dir, false);
     if (p.installCmd && await sh(p.installCmd, { cwd: dir, env, id, timeoutMs: 15 * 60000 }) !== 0) throw new Error('The install command failed.');
